@@ -1,11 +1,15 @@
 # 📦 짐싹 (Jjimsak)
 
 ### 이사 준비를 싹, 짐싹!
-**주소와 방 영상만 입력하면 견적 비교부터 계약서 작성까지**
+**주소와 방 영상만 입력하면 물품 목록·크기·예상 견적까지**
 
 짐싹은 원룸 및 소형 이사를 준비하는 1인 가구를 위한 AI 기반 이사 준비 서비스입니다.
 
-사용자가 주소를 입력하고 방을 촬영하면 AI가 영상 속 물품을 인식하여 물품 목록을 자동으로 생성합니다. 이후 사용자가 확인한 물품 정보와 이사 조건을 바탕으로 업체별 견적을 비교하고 계약서 초안 작성까지 지원합니다.
+사용자가 주소를 입력하고 방을 촬영하면 AI가 영상 속 물품을 인식하고 크기(cm)를 추정해 물품 목록을 자동으로 만듭니다. 사용자가 확인한 목록과 이사 조건으로 이사 유형별 예상 비용을 비교하고, 물품 명세서 PDF와 이사 후 전후 비교까지 지원합니다.
+
+- 저장소: https://github.com/OSS-team-A/jimssak
+- API 서버: https://api.kyooo.shop (API 문서: `/docs`)
+- 웹 서비스: (배포 주소 추가 예정)
 
 ---
 
@@ -26,8 +30,22 @@
 - 물품 수량, 크기, 예상 무게 정보 제공
 - 사용자 확인을 통한 정확한 물품 명세서 작성
 - 이사 조건을 반영한 업체별 견적 비교
-- 합의사항에 기반한 계약서 초안 작성
+- 합의사항에 기반한 계약서 초안 작성 (후속 과제)
 - 이사 전후 물품 상태 확인 지원
+
+### 구현 범위 (2026-12 기준)
+
+| 기능 | 상태 |
+|---|---|
+| 주소·이사 정보 입력 (주소 검색, 건축물대장, 도로 거리) | 완료 |
+| 방 영상 업로드와 AI 분석 작업 (백엔드 ↔ AI 분석기) | 완료 |
+| 물품 인식·추적·재등장 연결 (AI 1: YOLO11s-seg, BoT-SORT, DINOv2) | 완료 |
+| 물품 크기 추정과 확인 필요 표시 (AI 2: Depth Anything V2, 보정) | 완료 |
+| 채팅형 목록 확인·수정, 물품 명세서 PDF | 완료 |
+| 이사 유형별 예상 비용 (공개 가격 기준 데모 예상가) | 완료 (업체 실시간 연동 없음) |
+| 이사 후 전후 비교 | 백엔드·분석기 완료, 화면 연결 진행 중 |
+| LiDAR 촬영 (iOS 촬영 모듈, `capture/ios`) | 구현, 실기기 검증 전 |
+| 예상 무게, 계약서 초안 | 미구현 (후속 과제) |
 
 ## 2. 주요 기능
 
@@ -53,8 +71,8 @@
 - 영상에서 인식한 물품의 크기 추정
 - 깊이 추정 및 영상 처리 기술 활용
 - 물품별 예상 크기(cm) 제공
-- 물품 종류와 크기에 기반한 예상 무게 정보 제공
-- 확인이 필요한 정보 별도 표시
+- 확인이 필요한 정보는 이유와 함께 별도 표시 (예: 옆면이 충분히 촬영되지 않음)
+- 예상 무게는 후속 과제입니다 (명세서에는 "확인 필요"로 표시)
 
 ※ 크기 및 무게는 추정값이며 실제 측정값과 차이가 있을 수 있습니다. 정확한 확인이 어려운 정보는 사용자가 직접 수정할 수 있도록 제공합니다.
 
@@ -74,11 +92,13 @@ AI가 생성한 물품 목록을 사용자가 직접 검토하고 확정합니�
 확정된 물품 목록과 이사 조건을 바탕으로 견적을 비교합니다.
 
 - 일반 이사, 반포장 이사, 포장 이사 등 유형 비교
-- 업체별 예상 견적 비교
+- 공개 가격(아정당, 예스2404) 기준 예상가 비교 — 화면에는 "데모 예상가"로 표시
 - 포장 및 운반 작업 범위 확인
 - 분해·조립 및 추가 비용 조건 비교
 
-### ⑥ 계약서 초안 작성
+### ⑥ 계약서 초안 작성 (후속 과제)
+
+아직 구현하지 않았습니다. 현재는 확정한 물품 목록을 물품 명세서 PDF로 내려받을 수 있습니다.
 
 - 선택한 업체 및 이사 일정 반영
 - 물품 명세와 작업 범위 정리
@@ -116,7 +136,7 @@ AI가 생성한 물품 목록을 사용자가 직접 검토하고 확정합니�
              ↓
 ⑥ 업체별 견적 및 이사 유형 비교
              ↓
-⑦ 계약서 초안 작성
+⑦ 물품 명세서 PDF (계약서 초안은 후속 과제)
              ↓
 ⑧ 이사 후 물품 상태 확인
 ```
@@ -125,16 +145,13 @@ AI가 생성한 물품 목록을 사용자가 직접 검토하고 확정합니�
 
 | 구분 | 기술 |
 |---|---|
-| Frontend | React, TypeScript |
-| Backend | Python, FastAPI |
-| AI | PyTorch, YOLO |
-| Computer Vision | OpenCV |
-| Object Tracking | BoT-SORT |
-| Depth Estimation | Depth Anything V2 |
-| GPU | NVIDIA GPU, RunPod |
-| Collaboration | GitHub, GitHub Issues, Pull Requests |
-
-※ 기술 스택은 개발 과정에서 변경될 수 있습니다.
+| Frontend | React, TypeScript, Vite (Netlify 배포) |
+| Backend | Python, FastAPI, PostgreSQL, Docker |
+| AI 1 (인식) | PyTorch, Ultralytics YOLO11s-seg, BoT-SORT, DINOv2 재식별 |
+| AI 2 (크기) | Depth Anything V2 (Metric Indoor Small), OpenCV, NumPy |
+| 촬영 (iOS) | Swift, ARKit (카메라 위치·LiDAR 깊이 기록) |
+| 평가 데이터 | ARKitScenes, LVIS, COCO |
+| Collaboration | GitHub Issues, Pull Requests, GitHub Actions(CI) |
 
 ## 5. 시스템 아키텍처
 
@@ -155,14 +172,13 @@ Backend (FastAPI)
   └── 계약서 초안 생성
   │
   ▼
-AI Pipeline (Python)
+AI 분석기 (Python, 백엔드와 별도 배포 · GPU 장비에서 실행)
+  │  5초마다 대기 중인 분석 작업을 가져가고(claim) 결과를 돌려보냄
   │
-  ├── 영상 프레임 선별
-  ├── YOLO 물품 탐지
-  ├── 객체 추적
-  ├── 재등장 물품 연결
-  ├── 크기 추정
-  └── 물품 목록 생성
+  ├── AI 1: YOLO11s-seg 탐지·마스크 → BoT-SORT 추적 → DINOv2 재등장 연결
+  ├── 어댑터: AI 1 결과 → 측정 입력 (ai/service/ai1_adapter.py)
+  ├── AI 2: Depth Anything V2 깊이 → 여러 시점 결합 → 보정 → 크기 분포·규격
+  └── 확인 필요 판단 → 결과(v2.0) 저장
   │
   ▼
 분석 결과 반환
@@ -191,12 +207,14 @@ jimssak/
 │   └── requirements.txt
 │
 ├── ai/                       # AI 분석 모듈
-│   ├── detection/            # 물품 탐지
-│   ├── tracking/             # 객체 추적 및 중복 제거
-│   ├── measurement/          # 크기 추정
-│   ├── training/             # AI 학습 및 평가
-│   └── pipeline.py           # AI 파이프라인 통합
+│   ├── measurement/          # AI 2: 크기 추정과 보정
+│   ├── service/              # AI 분석기(worker), AI 1 어댑터
+│   ├── training/ai1/         # AI 1: 인식·추적·재등장 연결 학습과 추론
+│   ├── training/             # 평가 데이터(ARKitScenes) 작업 생성
+│   └── tests/
 │
+├── capture/ios/              # ARKit 촬영 모듈 (카메라 위치·LiDAR 깊이)
+├── experiments/              # 크기 추정 실험과 평가 스크립트
 ├── docs/                     # 프로젝트 문서
 ├── .github/                  # GitHub 협업 설정
 ├── .gitignore
@@ -208,13 +226,12 @@ jimssak/
 
 ## 7. 설치 및 실행 방법
 
-현재 제공 범위는 React 화면 → FastAPI → 고정 AI 데모 응답입니다.
-실제 영상 업로드, YOLO/BoT-SORT, Depth Anything V2, 견적/계약 및 전후 비교는 후속 구현입니다.
-기획된 주요 기능과 현재 구현 범위를 구분해 주세요.
+전체 서비스는 **프론트엔드 → 백엔드(FastAPI + PostgreSQL) → AI 분석기** 세 부분으로 실행합니다.
+AI 분석기는 백엔드와 별도 프로세스이며, 없으면 업로드한 영상이 분석 대기 상태로 남습니다.
 
 ### 준비
 
-Node.js 24 LTS (`.nvmrc`), Python 3.11 이상을 사용합니다.
+Node.js 24 LTS (`.nvmrc`), Python 3.11 이상, Docker를 사용합니다.
 `python3 --version`을 먼저 확인하고, 시스템 Python이 오래되었다면
 아래 `python3` 대신 설치된 `python3.12` 등 3.11 이상의 실행 명령을 사용하세요.
 
@@ -222,29 +239,36 @@ Node.js 24 LTS (`.nvmrc`), Python 3.11 이상을 사용합니다.
 git clone https://github.com/OSS-team-A/jimssak.git
 cd jimssak
 cp .env.example .env
+cp backend/.env.example backend/.env
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e '.[dev]'
+python -m pip install -e '.[dev,vision,depth]'
 ```
 
 Windows PowerShell에서는 `Copy-Item .env.example .env`,
 `python -m venv .venv`, `.venv\Scripts\Activate.ps1`을 사용합니다.
+시스템 Python에서 `externally-managed-environment` 오류가 나면 가상환경이 켜지지 않은 것입니다.
 
 ### 백엔드 실행 (저장소 루트)
-
-백엔드는 PostgreSQL을 씁니다. Docker로 DB만 먼저 띄웁니다(테스트도 이 DB를 씁니다).
 
 ```bash
 docker compose up -d db
 python -m uvicorn backend.app.main:app --reload --port 8000
 ```
 
-- DB 주소는 `backend/.env`의 `DATABASE_URL`이고, 기본값이 위 DB와 맞습니다.
-- 상태: http://localhost:8000/health
-- API 문서: http://localhost:8000/docs
-- backend 폴더에서 실행할 때: `python -m uvicorn app.main:app --reload`
-- backend 폴더 기준 requirements 설치: `python -m pip install -r requirements-dev.txt`
+- 상태: http://localhost:8000/health , API 문서: http://localhost:8000/docs
+- 설정은 `backend/.env`에 넣습니다. 키가 비어 있으면 해당 기능만 꺼지고 나머지는 동작합니다.
+
+| 변수 | 용도 | 비어 있으면 |
+|---|---|---|
+| `DATABASE_URL` | PostgreSQL 주소 (기본값이 위 DB와 맞음) | — |
+| `ANALYSIS_WORKER_KEY` | AI 분석기 인증 키 (분석기와 같은 값) | 분석기 연결 꺼짐 |
+| `ANALYSIS_DEMO` | `true`면 분석기 없이 고정 샘플 결과 | — |
+| `ADDRESS_SEARCH_API_KEY` | 주소 검색 (행정안전부) | 주소 검색 503 |
+| `DATA_GO_KR_SERVICE_KEY` | 건축물대장 조회 | 건물 조회 건너뜀 |
+| `KAKAO_REST_API_KEY` | 좌표·도로 거리 | 거리 계산 실패로 기록 |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | 채팅형 목록 확인 | 채팅 제안 꺼짐 |
 
 ### 프론트엔드 실행 (새 터미널)
 
@@ -254,27 +278,47 @@ npm ci
 npm run dev
 ```
 
-http://localhost:5173 에서 **데모 분석 실행**을 누릅니다.
-API가 실행 중이면 의자 샘플 1개가 나오며 크기는 보정 정보 필요로 표시됩니다.
-프론트엔드는 루트 `.env`의 `VITE_API_BASE_URL`을 사용합니다.
-환경변수 변경 후 앱을 재시작하세요. VITE_ 변수는 브라우저에 공개됩니다.
+http://localhost:5173 에서 접속합니다. 프론트엔드는 루트 `.env`의 `VITE_API_BASE_URL`을 사용합니다
+(로컬 백엔드는 `http://localhost:8000`). 환경변수 변경 후 앱을 재시작하세요. VITE_ 변수는 브라우저에 공개됩니다.
 
-### AI와 검증 (저장소 루트, 가상환경 활성화)
+### AI 분석기 실행 (새 터미널, 저장소 루트)
+
+가중치는 Git이 아니라 GitHub Release로 받습니다.
 
 ```bash
-python -m ai.pipeline
-ruff check .
-pytest -q
+# AI 2 깊이 모델 (Depth Anything V2 Metric Indoor Small, Apache-2.0)
+gh release download depth-anything-v2-metric-indoor-small -R OSS-team-A/jimssak \
+    -D outputs/depth-checkpoints/depth-anything-v2
+# AI 1 인식 모델과 의존성
+gh release download ai1-weights-standard-20261125 -R OSS-team-A/jimssak \
+    -p "B1_yolo11s-seg_best.pt" -p "SHA256SUMS.txt" -D weights
+python -m pip install -r ai/training/ai1/requirements.txt
+
+# 백엔드와 같은 ANALYSIS_WORKER_KEY로 실행
+JIMSSAK_AI1_WEIGHTS=weights/B1_yolo11s-seg_best.pt JIMSSAK_AI1_DEVICE=cpu \
+ANALYSIS_WORKER_KEY=비밀키 \
+python -m ai.service.worker --server http://localhost:8000 \
+    --recognizer ai.service.ai1_adapter:recognize --device auto
+```
+
+- `JIMSSAK_AI1_DEVICE`는 `cpu` 또는 `cuda:0`입니다(AI 1은 `mps`를 받지 않습니다).
+  깊이 모델은 `--device auto`로 맥 GPU(mps)·CUDA·CPU 중 가능한 것을 씁니다.
+- AI 1 없이 흐름만 확인하려면 `--recognizer` 대신 `--prepared-job <측정 작업 JSON>`을 씁니다.
+- 자세한 내용: [AI 분석기](docs/ai-worker.md), [AI 1 → AI 2 연결 규칙](docs/ai1-handoff-for-ai2.md)
+
+### 테스트와 검사
+
+```bash
+ruff check ai backend
+pytest -q              # 백엔드 테스트는 docker compose의 DB가 떠 있어야 합니다
 cd frontend
 npm run check
 npm run build
 ```
 
-AI 핵심 규격/데모는 기본 Python 의존성만 사용합니다.
-GPU 모델 패키지와 가중치는 모델 선정 및 라이선스 확인 후 별도로 추가합니다.
-백엔드 의존성은 `backend/requirements.txt` 한 곳에서 관리합니다. `pyproject.toml`과 Docker 이미지가 모두 이 파일을 읽습니다.
-Python 의존성은 호환 범위 지정이며 완전한 lock 파일은 아직 없습니다.
+Python 의존성은 호환 범위 지정이며 완전한 lock 파일은 없습니다.
 프론트엔드는 커밋한 package-lock.json과 `npm ci`를 사용합니다.
+GitHub Actions(`.github/workflows/ci.yml`)가 PR마다 같은 검사를 실행합니다.
 
 ### 공통 규격과 협업
 
@@ -288,12 +332,12 @@ Python 의존성은 호환 범위 지정이며 완전한 lock 파일은 아직 �
 
 ## 8. 팀원 및 역할
 
-| 담당 | 주요 역할 |
-|---|---|
-| Frontend | 서비스 UI, 영상 업로드, 물품 목록 및 견적 화면 |
-| Backend | FastAPI, API 설계, 물품 정보 관리, 서비스 로직 |
-| AI 1 | YOLO 물품 탐지, 객체 추적, 재등장 물품 연결 |
-| AI 2 | 깊이 추정, 크기 측정, 추정 정확도 검증 |
+| 이름 | GitHub | 담당 | 주요 결과물 |
+|---|---|---|---|
+| 김세진 | [@onlyvalue](https://github.com/onlyvalue) | Frontend | 서비스 화면 전체 흐름, 채팅형 목록 검토, 물품 명세서 PDF, Netlify 배포 |
+| 구교현 | [@khxxn](https://github.com/khxxn) | Backend | FastAPI·PostgreSQL, 인증·이사 기록 API, 분석 작업 대기열, 예상 견적·이사 후 비교 API |
+| 임수빈 | [@lsoobin](https://github.com/lsoobin) | AI 1 | YOLO11 세그멘테이션 학습(23종), BoT-SORT 추적, DINOv2 재등장 연결, 학습·평가 파이프라인 |
+| 최선우 | [@seonwoochoi24](https://github.com/seonwoochoi24) | AI 2 | 깊이 기반 크기 측정, 모델 비교·보정·크기 분포, AI 분석기(worker), AI 1 → AI 2 어댑터, iOS 촬영 모듈 |
 
 ## 9. GitHub 협업 규칙
 
@@ -338,37 +382,48 @@ docs: README 프로젝트 구조 수정
 - 작업 완료 후 Pull Request를 작성합니다.
 - 코드 리뷰 및 확인 후 `main` 브랜치에 병합합니다.
 
-## 10. 검증 계획
+## 10. 검증 결과
 
-동일한 방 영상과 정답 물품 목록을 사용하여 AI 분석 결과의 정확도를 평가합니다.
+학습·튜닝에 쓰지 않은 데이터로 확인했습니다. 자세한 조건과 재현 방법은 각 문서에 있습니다.
 
-### 평가 항목
+| 항목 | 조건 | 기대 결과 | 실제 결과 | 문서 |
+|---|---|---|---|---|
+| 물품 인식 | LVIS 테스트 954장, 23종 | 학습 전보다 향상 | mask mAP50-95 0.143 → 0.371 | [AI 1 학습](docs/ai1-training-pipeline.md) |
+| 같은 물품 중복 집계 | 합성 카메라 영상 40편 | 중복 감소 | 49 → 20건 (잘못된 병합 3 → 4건) | [AI 1 전달 문서](docs/ai1-handoff-for-ai2.md) |
+| 깊이 모델 선택 | 같은 입력에서 3종 비교 | 가장 낮은 오차 | DAv2 8.36 / Depth Pro 10.07 / ZoeDepth 11.48cm | [깊이 모델 비교](docs/depth-model-comparison.md) |
+| 크기 (일반 영상, 서비스 조건) | 개발용 장면 200개, 방 하나씩 빼고 채점 | 보정 전보다 감소 | 평균 오차 27.9 → **10.8cm** | [크기 보정](docs/size-calibration.md) |
+| 크기 (ARKit 촬영) | 같은 조건 | 일반 영상보다 낮음 | 9.2cm | [크기 보정](docs/size-calibration.md) |
+| AI 1 마스크로 크기 | 재생 영상 40개 (256×192) | 정답 마스크와 비슷 | 인식 46%, 찾은 가구는 오차 +0.7cm | [end-to-end](docs/ai1-end-to-end.md) |
+| 전체 연결 | 실제 장면 영상 13.6초, 가구 3개 | 업로드 → 분석 → 저장 | CPU 36초 완료, 의자 48×41×73 (실제 43×38×76) | [AI 분석기](docs/ai-worker.md) |
 
-| 평가 항목 | 평가 방법 |
-|---|---|
-| 물품 수량 오차 | 실제 수량과 AI 예측 수량 비교 |
-| 물품 누락 | 정답 목록 중 인식되지 않은 물품 수 |
-| 중복 인식 | 동일 물품이 여러 번 집계된 수 |
-| 크기 추정 오차 | 실측 크기와 추정 크기 비교 |
-| 사용자 수정 시간 | 최종 물품 목록을 확정하는 데 걸린 시간 |
+남은 한계: 크기 평균 오차 약 11cm, 저화질 공개 데이터에서 의자·테이블 인식이 약함,
+실제 이사 전후 영상과 손상 판별 성능은 아직 측정하지 않음.
 
-### 비교 실험
+## 11. 오픈소스, 데이터, AI 도구 활용
 
-- **비교군 A:** 범용 AI를 통한 물품 목록 생성
-- **비교군 B:** 물품 추적 및 재등장 연결 로직을 적용한 짐싹
+| 이름 | 용도 | 라이선스 |
+|---|---|---|
+| [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics) | 물품 탐지·세그멘테이션, BoT-SORT 추적 | AGPL-3.0 |
+| [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) (Metric Indoor Small) | 깊이 추정 | Apache-2.0 |
+| [DINOv2](https://github.com/facebookresearch/dinov2) | 재등장 물품 재식별 | Apache-2.0 |
+| [Hugging Face Transformers](https://github.com/huggingface/transformers) | 깊이 모델 실행 | Apache-2.0 |
+| [ARKitScenes](https://github.com/apple/ARKitScenes) | 크기 추정 평가·보정 데이터 | ARKitScenes 저장소의 라이선스 약관 (내려받을 때 동의) |
+| [LVIS](https://www.lvisdataset.org/), [COCO](https://cocodataset.org/) | 인식 모델 학습·평가 | CC BY 4.0 (주석) |
 
-동일한 영상과 물품 범위에서 수량 오차, 누락·중복 및 사용자 수정 시간을 비교하여 개선 여부를 검증합니다.
+- 가중치는 Git이 아니라 GitHub Release로 공유합니다. 깊이 모델 Release에는 원본 라이선스 파일(Apache-2.0)을 함께 올렸습니다.
+- 평가 데이터 원본과 개인 방 영상은 저장소에 올리지 않습니다.
+- AI 도구: 코드 작성·리뷰·문서화에 Claude Code를 사용했습니다(해당 커밋에 `Co-Authored-By: Claude` 표기).
 
-## 11. 시연 영상 및 실행 화면
+## 12. 시연 영상 및 실행 화면
 
-개발 완료 후 다음 자료를 추가할 예정입니다.
+다음 자료를 추가할 예정입니다.
 
 - 서비스 메인 화면
 - 방 영상 업로드 화면
 - AI 물품 인식 결과
 - 물품 목록 확인 및 수정 화면
-- 업체별 견적 비교 화면
-- 계약서 초안 작성 화면
+- 이사 유형별 예상 비용 화면, 물품 명세서 PDF
+- 이사 후 전후 비교 화면
 - 서비스 시연 영상
 
 ---
