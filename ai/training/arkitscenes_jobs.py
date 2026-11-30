@@ -3,7 +3,10 @@
 Each selected furniture box becomes one replayed capture in the iPhone recorder format
 (``capture.avi`` + ``camera.json`` + ``observations.json``). ``ai.measurement.arkit_capture``
 then turns it into two videos of the same frames: ``<id>`` with the recorded ARKit poses and
-``<id>-rgb`` with no poses, so both paths are scored on identical input.
+``<id>-rgb`` with no poses, so both paths are scored on identical input. With ``--lidar`` the
+scan's LiDAR depth maps are saved in the recorder's format as well, and a third video
+``<id>-lidar`` measures the same frames with LiDAR depth instead of a depth model. (Its masks
+also come from LiDAR points, so read its errors as a best case.)
 
 Masks are the pixels whose LiDAR point lies inside the annotated 3D box: a stand-in for a
 recognition mask, so the scores isolate the size estimator from detection quality. (The box
@@ -34,6 +37,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from ai.measurement import sensor_depth
 from ai.measurement.arkit_capture import ARCaptureMetadata, CaptureObservations, make_job
 from ai.training.arkitscenes_split import (
     BASE,
@@ -429,17 +433,21 @@ class CaptureObject:
 def write_capture(folder: Path, video_id: str, frames: list[Frame], written: list[int],
                   observed: list[int], source: SceneSource, track_id: str,
                   label: str, corners: np.ndarray,
-                  mask_for=None) -> tuple[ARCaptureMetadata, CaptureObservations]:
+                  mask_for=None, lidar: bool = False,
+                  ) -> tuple[ARCaptureMetadata, CaptureObservations]:
     """Write a one-object replay. ``mask_for(index)`` gives a native object mask; without
     it, or when it returns None, the view uses the projected box outline."""
     return write_scene_capture(folder, video_id, frames, written, source,
-                               [CaptureObject(track_id, label, corners, observed, mask_for)])
+                               [CaptureObject(track_id, label, corners, observed, mask_for)],
+                               lidar=lidar)
 
 
 def write_scene_capture(folder: Path, video_id: str, frames: list[Frame], written: list[int],
-                        source: SceneSource, objects: list[CaptureObject],
+                        source: SceneSource, objects: list[CaptureObject], *,
+                        lidar: bool = False,
                         ) -> tuple[ARCaptureMetadata, CaptureObservations]:
-    """Write one replay in which every object carries masks on its own observed frames."""
+    """Write one replay in which every object carries masks on its own observed frames.
+    With ``lidar``, also save each frame's LiDAR depth as the iPhone recorder does."""
     folder.mkdir(parents=True, exist_ok=True)
     size = frames[written[0]].size
     observed_all = sorted({i for item in objects for i in item.observed})
@@ -457,12 +465,18 @@ def write_scene_capture(folder: Path, video_id: str, frames: list[Frame], writte
             if image.shape[1::-1] != size:
                 raise ValueError(f"{video_id}: frame {frame.stamp} has another size")
             writer.write(image)
-            sidecar_frames.append({
+            entry = {
                 "frame_index": index,
                 "timestamp_us": round((float(frame.stamp) - start) * 1e6),
                 "camera_to_world": camera_to_world(frame).tolist(),
                 "intrinsics": frame.intrinsics.tolist(),
-            })
+            }
+            depth = source.depth(frame.stamp) if lidar else None
+            if depth is not None and depth.shape[1::-1] == tuple(size):
+                name = f"depth/{index:06d}.f16"
+                sensor_depth.write(folder / name, depth)
+                entry |= {"depth_file": name, "depth_size_px": list(size)}
+            sidecar_frames.append(entry)
             for item in objects:
                 if i not in item.observed:
                     continue
@@ -478,7 +492,8 @@ def write_scene_capture(folder: Path, video_id: str, frames: list[Frame], writte
         writer.release()
     rotated = (size[1], size[0]) if turns % 2 else size
     metadata = ARCaptureMetadata.model_validate({
-        "schema_version": 1, "video_file": "capture.avi", "video_id": video_id,
+        "schema_version": 2 if any("depth_file" in f for f in sidecar_frames) else 1,
+        "video_file": "capture.avi", "video_id": video_id,
         "image_size_px": size, "pixel_rotation_ccw": turns, "frames": sidecar_frames,
     })
     observations = CaptureObservations.model_validate({
@@ -525,7 +540,8 @@ def plan_scene(frames: list[Frame], plans: dict[str, tuple[list[int], list[int]]
 
 
 def build_scan(source: SceneSource, output: Path, *, objects_per_scan: int = 2,
-               views: int = 6, scene: bool = False) -> tuple[list, list[dict]]:
+               views: int = 6, scene: bool = False, lidar: bool = False,
+               ) -> tuple[list, list[dict]]:
     """Replay up to ``objects_per_scan`` fully visible furniture boxes of one scan.
 
     With ``scene``, the objects that fit in one stretch of video share a single replay, as
@@ -570,7 +586,7 @@ def build_scan(source: SceneSource, output: Path, *, objects_per_scan: int = 2,
         video_id = f"{source.scan}-scene"
         folder = output / video_id
         metadata, observations = write_scene_capture(folder, video_id, frames, written,
-                                                     source, objects)
+                                                     source, objects, lidar=lidar)
         job = make_job(metadata, observations, folder / "capture.avi", compare=True)
         videos.extend(job.videos)
         for uid in chosen:
@@ -588,6 +604,7 @@ def build_scan(source: SceneSource, output: Path, *, objects_per_scan: int = 2,
             truth[uid]["label"], box_corners(item),
             mask_for=lambda i, item=item: object_mask(item, frames[i],
                                                       source.depth(frames[i].stamp)),
+            lidar=lidar,
         )
         job = make_job(metadata, observations, folder / "capture.avi", compare=True)
         videos.extend(job.videos)
@@ -599,10 +616,17 @@ def build_scan(source: SceneSource, output: Path, *, objects_per_scan: int = 2,
 
 
 def relative_to_manifest(videos: list, manifest_folder: Path) -> list:
-    """Video paths relative to the folder of job.json, which moving_video resolves against."""
+    """Video and depth paths relative to the folder of job.json, which moving_video resolves
+    against."""
+    def rel(path):
+        return path if Path(path).is_absolute() else Path(os.path.relpath(path, manifest_folder))
+
     return [
-        clip.model_copy(update={"path": Path(os.path.relpath(clip.path, manifest_folder))})
-        if not Path(clip.path).is_absolute() else clip
+        clip.model_copy(update={
+            "path": rel(clip.path),
+            "sensor_depth": [frame.model_copy(update={"path": rel(frame.path)})
+                             for frame in clip.sensor_depth],
+        })
         for clip in videos
     ]
 
@@ -630,6 +654,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--objects-per-scan", type=int, default=2)
     parser.add_argument("--scene", action="store_true",
                         help="put the scan's objects in one shared video (room-video style)")
+    parser.add_argument("--lidar", action="store_true",
+                        help="also save LiDAR depth and add an <id>-lidar video per capture")
     parser.add_argument("--views", type=int, default=6)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--offline", action="store_true", help="use cached files only")
@@ -648,7 +674,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             new_videos, new_tracks = build_scan(
                 source, args.output, objects_per_scan=args.objects_per_scan, views=args.views,
-                scene=args.scene,
+                scene=args.scene, lidar=args.lidar,
             )
         except Exception as error:  # report each failed scan and keep going
             report.append({"scan": scan, "error": repr(error)})
@@ -656,9 +682,9 @@ def main(argv: list[str] | None = None) -> int:
             continue
         videos.extend(new_videos)
         tracks.extend(new_tracks)
-        report.append({"scan": scan, "videos": len(new_videos) // 2,
-                       "objects": len(new_tracks) // 2})
-        print(f"[{number}/{len(scans)}] {scan}: {len(new_tracks) // 2} objects", flush=True)
+        objects = len({track["track_id"] for track in new_tracks})
+        report.append({"scan": scan, "videos": len(new_videos), "objects": objects})
+        print(f"[{number}/{len(scans)}] {scan}: {objects} objects", flush=True)
     if not videos:
         raise SystemExit("No scan produced a measurable object")
     args.output.mkdir(parents=True, exist_ok=True)
@@ -675,7 +701,7 @@ def main(argv: list[str] | None = None) -> int:
     problems = check_jobs(split, [job_path])
     if problems:
         raise SystemExit("\n".join(problems))
-    print(json.dumps({"scans": len(scans), "objects": len(tracks) // 2,
+    print(json.dumps({"scans": len(scans), "objects": sum(r.get("objects", 0) for r in report),
                       "videos": len(videos), "failed_scans": sum("error" in r for r in report)},
                      indent=2))
     return 0

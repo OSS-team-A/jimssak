@@ -47,6 +47,35 @@ recorder.stop { result in
 [Apple ARFrame](https://developer.apple.com/documentation/arkit/arframe)
 [Apple ARCamera](https://developer.apple.com/documentation/arkit/arcamera)
 
+## LiDAR 깊이 함께 저장하기
+
+LiDAR가 있는 기기(iPhone 12 Pro 이후 Pro 모델, iPad Pro)에서는 녹화 중에 ARKit의
+`smoothedSceneDepth`를 같은 폴더의 `depth/`에 함께 저장한다. LiDAR가 없는 기기에서는 예전과
+똑같이 영상과 `camera.json`(schema 1)만 남는다. `ARVideoRecorder.supportsDepth`로 미리 확인할 수 있다.
+
+```swift
+// 기본값은 2: 기록한 프레임 두 장마다 깊이 지도 한 장(초당 약 30장)
+try recorder.start(in: folder, pixelRotationCCW: 0, depthEveryNthFrame: 2)
+```
+
+- `depth/000012.f16`: 프레임 12의 깊이(미터). little-endian float16, 보통 256×192, 행 우선,
+  `capture.mov`의 원본 센서 방향 그대로다. 값이 없으면 0이다.
+- `depth/000012.conf`: 같은 크기의 uint8 신뢰도(0 낮음, 1 보통, 2 높음).
+- `camera.json`은 `schema_version: 2`, `depth_format: "float16le"`가 되고, 깊이가 있는 프레임에
+  `depth_file`, `confidence_file`, `depth_size_px`가 붙는다.
+- 깊이 파일은 카메라 콜백을 막지 않도록 별도 큐에서 쓰고, 모두 저장된 뒤에 `camera.json`을 쓴다.
+  20초 촬영에 깊이 파일은 약 90MB다(기본값 기준).
+
+`ai.measurement.arkit_capture`는 깊이가 있는 캡처를 **기본으로 LiDAR 깊이로 측정**한다
+(`--depth auto`). 깊이 모델을 쓰지 않고, 신뢰도가 보통 미만인 점은 버린다. 깊이 지도가 없는
+프레임(두 장마다 한 장 저장 시 나머지)의 관찰은 이 영상에서 빠진다. `--depth model`이면 깊이
+파일을 무시하고 예전처럼 깊이 모델을 쓴다. `--compare`는 `<id>-rgb`, `<id>`(카메라 위치 +
+깊이 모델)에 더해 `<id>-lidar`를 만든다.
+
+측정 결과에는 `depth_model_family: "arkit-lidar"`, 프레임별 치수에는
+`scale_source: "sensor_depth"`가 붙는다. 크기 보정·크기 분포·학습형 보정은 깊이 모델의
+오차로 배운 것이라 LiDAR 영상(`lidar` 종류)에는 적용하지 않는다.
+
 ## 치수 계산
 
 `observations.json` 예시. 좌표는 회전을 적용한 뒤 아래 이미지 크기로 맞춘 픽셀이다.

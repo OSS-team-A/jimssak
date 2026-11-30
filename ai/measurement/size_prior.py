@@ -116,7 +116,7 @@ def apply(response: MeasurementResponse, prior: dict,
     """Pull toward the label's size distribution; labels in ``skip`` are left as they are."""
     videos = []
     for clip in response.videos:
-        kind = calibration.KINDS[clip.pose_source]
+        kind = calibration.kind_of(clip)
         errors = prior["errors"].get(kind)
         if clip.scale.status == "reference_scaled" or errors is None:
             videos.append(clip)
@@ -189,7 +189,7 @@ def labelled_samples(response: MeasurementResponse, truth: dict) -> list[dict]:
                     continue
                 rows.append({
                     "video_id": clip.video_id, "track_id": track.track_id,
-                    "kind": calibration.KINDS[clip.pose_source], "axis": axis,
+                    "kind": calibration.kind_of(clip), "axis": axis,
                     "method": estimate.method, "estimate": estimate.cm,
                     "actual": actual[axis], "label": canonical_label(track.label),
                 })

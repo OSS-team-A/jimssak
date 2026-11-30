@@ -80,7 +80,7 @@ def apply(response: MeasurementResponse, model: dict) -> MeasurementResponse:
     """Correct width, depth and height of RGB videos; other videos are left alone."""
     videos = []
     for clip in response.videos:
-        if calibration.KINDS[clip.pose_source] != KIND or clip.scale.status == "reference_scaled":
+        if calibration.kind_of(clip) != KIND or clip.scale.status == "reference_scaled":
             videos.append(clip)
             continue
         objects = []
@@ -117,7 +117,7 @@ def load_rows(folder: Path, rooms: dict[str, str]) -> list[dict]:
     response = MeasurementResponse.model_validate_json((folder / "dav2.json").read_text())
     tracks = {}
     for clip in response.videos:
-        if calibration.KINDS[clip.pose_source] != KIND:
+        if calibration.kind_of(clip) != KIND:
             continue
         for track in clip.objects:
             tracks[(clip.video_id, track.track_id)] = track

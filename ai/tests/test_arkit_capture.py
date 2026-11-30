@@ -74,3 +74,56 @@ def test_rejects_missing_sidecar_index_and_extra_decoded_frames(tmp_path):
         verify_movie(path, ARCaptureMetadata.model_validate(capture_metadata(0, count=1)))
     with pytest.raises(ValueError, match="ended before"):
         verify_movie(path, ARCaptureMetadata.model_validate(capture_metadata(0, count=3)))
+
+
+def lidar_metadata(tmp_path, depth_frames=(0, 1), schema=2):
+    raw = capture_metadata(0, count=2)
+    raw["schema_version"] = schema
+    for i in depth_frames:
+        raw["frames"][i] |= {"depth_file": f"depth/{i:06d}.f16", "depth_size_px": [16, 12]}
+    return raw
+
+
+def test_lidar_sidecar_measures_with_sensor_depth_by_default(tmp_path):
+    meta = ARCaptureMetadata.model_validate(lidar_metadata(tmp_path, depth_frames=(1,)))
+    assert meta.has_depth
+    observation = CaptureObservations(
+        annotation_size_px=(128, 96),
+        views=[{"track_id": "chair", "label": "chair", "frame_index": i,
+                "bbox": {"x1": 10, "x2": 30, "y1": 10, "y2": 30}} for i in (0, 1)],
+    )
+    path = tmp_path / "capture.avi"
+    (only,) = make_job(meta, observation, path).videos
+    assert only.video_id == "test-capture"
+    assert [frame.frame_index for frame in only.sensor_depth] == [1]
+    assert only.sensor_depth[0].path == tmp_path / "depth/000001.f16"
+    assert [view.frame_index for view in only.views] == [1]  # frame 0 has no LiDAR map
+    rgb, model, lidar = make_job(meta, observation, path, compare=True).videos
+    assert (rgb.video_id, model.video_id, lidar.video_id) == (
+        "test-capture-rgb", "test-capture", "test-capture-lidar")
+    assert not rgb.sensor_depth and not model.sensor_depth and lidar.sensor_depth
+    assert len(model.views) == 2
+    (plain,) = make_job(meta, observation, path, depth="model").videos
+    assert not plain.sensor_depth and len(plain.views) == 2
+
+
+def test_lidar_sidecar_rejects_bad_files_and_missing_depth(tmp_path):
+    with pytest.raises(ValueError, match="schema_version 2"):
+        ARCaptureMetadata.model_validate(lidar_metadata(tmp_path, schema=1))
+    raw = lidar_metadata(tmp_path)
+    raw["frames"][0]["depth_file"] = "../outside.f16"
+    with pytest.raises(ValueError, match="inside the capture folder"):
+        ARCaptureMetadata.model_validate(raw)
+    raw = lidar_metadata(tmp_path)
+    del raw["frames"][0]["depth_size_px"]
+    with pytest.raises(ValueError, match="depth_size_px"):
+        ARCaptureMetadata.model_validate(raw)
+    meta = ARCaptureMetadata.model_validate(capture_metadata(0))
+    observation = CaptureObservations(
+        annotation_size_px=(128, 96),
+        views=[{"track_id": "chair", "label": "chair", "frame_index": 0,
+                "bbox": {"x1": 10, "x2": 30, "y1": 10, "y2": 30}}],
+    )
+    with pytest.raises(ValueError, match="no LiDAR depth"):
+        make_job(meta, observation, tmp_path / "capture.avi", depth="lidar")
+    assert not make_job(meta, observation, tmp_path / "capture.avi").videos[0].sensor_depth

@@ -28,6 +28,8 @@ from ai.measurement.moving_contract import (
     VideoResult,
 )
 from ai.measurement.multiview import MaskView, measure_track, project, triangulate
+from ai.measurement.sensor_depth import LIDAR_FAMILY
+from ai.measurement.sensor_depth import load as load_sensor_depth
 
 MAX_KEYFRAMES = 180
 
@@ -201,7 +203,7 @@ def _registered_mask_size(items, has_capture_poses):
     }
 
 
-def _estimate_track(observations, has_capture_poses):
+def _estimate_track(observations, has_capture_poses, sensor_depth=False):
     component_views = defaultdict(list)
     per_dimension = defaultdict(list)
     for item in observations:
@@ -211,7 +213,7 @@ def _estimate_track(observations, has_capture_poses):
                 per_dimension[key].append(value)
     dimensions = {key: {"cm": float(np.median(values)),
                         "method": "metric_depth_view_median", "views": len(values),
-                        "scale_source": "pretrained_depth"}
+                        "scale_source": "sensor_depth" if sensor_depth else "pretrained_depth"}
                   for key, values in per_dimension.items()}
     best_first = sorted(component_views.values(), key=len, reverse=True)
     for items in best_first:
@@ -274,8 +276,11 @@ def depth_model_for_video(clip: VideoInput) -> str:
 
 def estimate_video(
     clip: VideoInput, model: MetricDepth | None = None, *, track_history: int = 3,
+    base_directory: Path | None = None,
 ) -> VideoResult:
-    if model is None:
+    """Measure one video. With ``sensor_depth`` the LiDAR maps are used and no model runs."""
+    sensor = {frame.frame_index: frame for frame in clip.sensor_depth}
+    if model is None and not sensor:
         model = MetricDepth(depth_model_for_video(clip))
     camera = _camera(clip)
     tracker = CameraTracker(camera, track_history) if not clip.capture_poses else None
@@ -307,7 +312,12 @@ def estimate_video(
     timings = []
     for index, image in _video_frames(clip, first, last, keyframes):
         start = time.perf_counter()
-        depth = model(image, 0)
+        if index in sensor:
+            depth = load_sensor_depth(
+                sensor[index], clip.pixel_rotation_ccw, clip.annotation_size_px, base_directory
+            )
+        else:
+            depth = model(image, 0)
         timings.append(time.perf_counter() - start)
         frame_camera = _camera(clip, index)
         pose = (
@@ -341,7 +351,8 @@ def estimate_video(
             )
 
     objects = [
-        _estimate_track(items, bool(capture_poses)) for items in observations.values()
+        _estimate_track(items, bool(capture_poses), bool(sensor))
+        for items in observations.values()
     ]
     calibration = _calibrate(clip, objects)
     source = "approximate_phone_fov"
@@ -350,8 +361,9 @@ def estimate_video(
     elif clip.intrinsics is not None:
         source = "provided_approximate" if clip.intrinsics.approximate else "provided"
     return VideoResult(
-        video_id=clip.video_id, device=model.device, intrinsics_source=source,
-        depth_model_family=getattr(model, "family", None),
+        video_id=clip.video_id, device="cpu" if sensor else model.device,
+        intrinsics_source=source,
+        depth_model_family=LIDAR_FAMILY if sensor else getattr(model, "family", None),
         pose_source="capture_poses" if capture_poses else "rgb_metric_depth_pnp",
         scale=calibration, objects=objects, poses=poses,
         depth_timing={"frames": len(timings), "total_s": sum(timings),
@@ -369,14 +381,18 @@ def estimate_job(
     models = {}
     results = []
     for clip in job.videos:
-        model_key = depth_model_for_video(clip) if model_override is None else model_override
-        if model_key not in models:
-            model = MetricDepth(model_key, device=device)
-            model.torch.set_num_threads(4)
-            models[model_key] = model
+        model = None
+        if not clip.sensor_depth:  # LiDAR videos need no depth model
+            model_key = depth_model_for_video(clip) if model_override is None else model_override
+            if model_key not in models:
+                models[model_key] = MetricDepth(model_key, device=device)
+                models[model_key].torch.set_num_threads(4)
+            model = models[model_key]
         if not clip.path.is_absolute():
             clip = clip.model_copy(update={"path": base / clip.path})
-        result = estimate_video(clip, models[model_key], track_history=track_history)
+        result = estimate_video(
+            clip, model, track_history=track_history, base_directory=base
+        )
         with clip.path.open("rb") as stream:
             result.source_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
         results.append(result)

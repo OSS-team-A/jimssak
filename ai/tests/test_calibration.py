@@ -113,3 +113,18 @@ def test_cli_fit_then_apply(tmp_path):
     out = MeasurementResponse.model_validate_json((tmp_path / "out.json").read_text())
     assert out.videos[0].objects[0].dimensions["width"].cm == pytest.approx(100.0, abs=0.01)
     assert out.videos[0].objects[0].dimensions["height"].cm == pytest.approx(70.0, abs=0.01)
+
+
+def test_lidar_videos_are_their_own_kind_and_not_rescaled():
+    from ai.measurement.calibration import kind_of
+    from ai.measurement.sensor_depth import LIDAR_FAMILY
+
+    model = {"factors": {"arkit": {"factor": 0.5, "samples": 20},
+                         "rgb": {"factor": 0.5, "samples": 20}}}
+    lidar = clip("lidar", {"width": 100}, pose_source="capture_poses")
+    lidar["depth_model_family"] = LIDAR_FAMILY
+    arkit = clip("arkit", {"width": 100}, pose_source="capture_poses")
+    scaled = apply(response(lidar, arkit), model)
+    assert [kind_of(v) for v in scaled.videos] == ["lidar", "arkit"]
+    assert scaled.videos[0].objects[0].dimensions["width"].cm == 100
+    assert scaled.videos[1].objects[0].dimensions["width"].cm == 50

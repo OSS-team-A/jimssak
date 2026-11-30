@@ -1,4 +1,8 @@
-"""Turn an ARKit video, camera sidecar and manual or tracked masks into a measurement job."""
+"""Turn an ARKit video, camera sidecar and manual or tracked masks into a measurement job.
+
+Sidecar schema 2 adds the iPhone LiDAR depth maps saved next to the movie (see
+``ai.measurement.sensor_depth``). Such a capture is measured with LiDAR depth by default.
+"""
 
 import argparse
 from pathlib import Path
@@ -14,6 +18,7 @@ from ai.measurement.moving_contract import (
     Intrinsics,
     MeasurementJob,
     ObjectView,
+    SensorDepthFrame,
     VideoInput,
 )
 
@@ -21,25 +26,51 @@ Row3 = tuple[float, float, float]
 Row4 = tuple[float, float, float, float]
 
 
+def _inside_folder(name: str) -> bool:
+    path = Path(name)
+    return bool(name) and not path.is_absolute() and ".." not in path.parts
+
+
 class ARFrameMetadata(Contract):
     frame_index: int = Field(ge=0)
     timestamp_us: int = Field(ge=0)
     camera_to_world: tuple[Row4, Row4, Row4, Row4]
     intrinsics: tuple[Row3, Row3, Row3]
+    # Schema 2: LiDAR depth of this frame, relative to the sidecar folder (absent = none).
+    depth_file: str | None = None
+    confidence_file: str | None = None
+    depth_size_px: tuple[int, int] | None = None
 
 
 class ARCaptureMetadata(Contract):
-    schema_version: Literal[1]
+    schema_version: Literal[1, 2]
     video_file: str = Field(min_length=1)
     video_id: str = Field(min_length=1)
     image_size_px: tuple[int, int]
     pixel_rotation_ccw: Literal[0, 1, 2, 3] = 0
+    depth_format: Literal["float16le", "float32le"] = "float16le"
     frames: list[ARFrameMetadata] = Field(min_length=1)
+
+    @property
+    def has_depth(self) -> bool:
+        return any(frame.depth_file for frame in self.frames)
 
     @model_validator(mode="after")
     def verify_sequence(self):
         if Path(self.video_file).name != self.video_file or self.video_file in {".", ".."}:
             raise ValueError("video_file must be a filename next to the sidecar")
+        for frame in self.frames:
+            if frame.depth_file is None:
+                if frame.confidence_file is not None or frame.depth_size_px is not None:
+                    raise ValueError(f"Frame {frame.frame_index} has depth details but no file")
+                continue
+            if self.schema_version < 2:
+                raise ValueError("LiDAR depth files need sidecar schema_version 2")
+            if frame.depth_size_px is None or min(frame.depth_size_px) <= 0:
+                raise ValueError(f"Frame {frame.frame_index} needs a positive depth_size_px")
+            names = [frame.depth_file, frame.confidence_file]
+            if not all(_inside_folder(name) for name in names if name is not None):
+                raise ValueError("Depth files must be relative paths inside the capture folder")
         if min(self.image_size_px) <= 0:
             raise ValueError("Invalid captured image size")
         if any(frame.frame_index != i for i, frame in enumerate(self.frames)):
@@ -67,7 +98,29 @@ def _pixel_rotation(turns, width, height):
     )[turns], dtype=float)
 
 
-def make_job(metadata, observations, path, *, compare=False):
+def _sensor_frames(metadata, folder):
+    return {
+        frame.frame_index: SensorDepthFrame(
+            frame_index=frame.frame_index, path=folder / frame.depth_file,
+            size_px=frame.depth_size_px, format=metadata.depth_format,
+            confidence_path=folder / frame.confidence_file if frame.confidence_file else None,
+        )
+        for frame in metadata.frames if frame.depth_file
+    }
+
+
+def make_job(metadata, observations, path, *, compare=False, depth="auto"):
+    """Build the measurement job of one capture.
+
+    ``depth``: "auto" uses LiDAR when the sidecar has it, "lidar" requires it, "model" ignores
+    it. With ``compare`` the job holds ``<id>-rgb`` (no poses) and ``<id>`` (poses + depth
+    model), plus ``<id>-lidar`` when LiDAR depth is used, all on the same frames when possible.
+    """
+    if depth not in ("auto", "lidar", "model"):
+        raise ValueError(f"Unknown depth source: {depth}")
+    if depth == "lidar" and not metadata.has_depth:
+        raise ValueError("The camera sidecar has no LiDAR depth")
+    use_lidar = depth == "lidar" or (depth == "auto" and metadata.has_depth)
     width, height = metadata.image_size_px
     turns = metadata.pixel_rotation_ccw
     shape = (height, width) if turns % 2 else (width, height)
@@ -113,10 +166,25 @@ def make_job(metadata, observations, path, *, compare=False):
         path=path, annotation_size_px=observations.annotation_size_px, views=views,
         frame_intrinsics=cameras, pixel_rotation_ccw=turns, pose_stride=observations.pose_stride,
     )
-    videos = [VideoInput(video_id=metadata.video_id, capture_poses=[saved[i] for i in sorted(ids)],
-                         **common)]
-    if compare:
-        videos.insert(0, VideoInput(video_id=f"{metadata.video_id}-rgb", **common))
+    model_video = VideoInput(
+        video_id=metadata.video_id, capture_poses=[saved[i] for i in sorted(ids)], **common
+    )
+    videos = [VideoInput(video_id=f"{metadata.video_id}-rgb", **common), model_video] if (
+        compare
+    ) else [model_video]
+    if use_lidar:
+        # LiDAR maps can be recorded on every other frame: measure the views that have one.
+        sensor = _sensor_frames(metadata, Path(path).parent)
+        kept = [view for view in views if view.frame_index in sensor]
+        if not kept:
+            raise ValueError("No observed frame has a LiDAR depth map")
+        lidar_ids = sorted({view.frame_index for view in kept})
+        lidar = VideoInput(
+            video_id=f"{metadata.video_id}-lidar" if compare else metadata.video_id,
+            capture_poses=[saved[i] for i in lidar_ids],
+            sensor_depth=[sensor[i] for i in lidar_ids], **(common | {"views": kept}),
+        )
+        videos = videos + [lidar] if compare else [lidar]
     return MeasurementJob(videos=videos)
 
 
@@ -146,12 +214,14 @@ def main():
     parser.add_argument("observations", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--compare", action="store_true")
+    parser.add_argument("--depth", choices=("auto", "lidar", "model"), default="auto",
+                        help="LiDAR depth from the sidecar (auto: when recorded) or the model")
     args = parser.parse_args()
     meta = ARCaptureMetadata.model_validate_json(args.camera_sidecar.read_text())
     observations = CaptureObservations.model_validate_json(args.observations.read_text())
     path = args.camera_sidecar.resolve().parent / meta.video_file
     verify_movie(path, meta)
-    job = make_job(meta, observations, path, compare=args.compare)
+    job = make_job(meta, observations, path, compare=args.compare, depth=args.depth)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(job.model_dump_json(indent=2, exclude_none=True) + "\n")
 

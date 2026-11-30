@@ -61,6 +61,28 @@ class CapturePose(Contract):
     world_to_camera_translation_m: Vector
 
 
+class SensorDepthFrame(Contract):
+    """One iPhone LiDAR depth map recorded with the video frame of the same index.
+
+    The file holds ``size_px`` (width, height) little-endian values in meters, row-major in
+    the native sensor orientation of the video (before ``pixel_rotation_ccw``). 0 = no value.
+    """
+
+    frame_index: int = Field(ge=0)
+    path: Path
+    size_px: tuple[int, int]
+    format: Literal["float16le", "float32le"] = "float16le"
+    confidence_path: Path | None = None
+    # ARKit confidence: 0 low, 1 medium, 2 high. Lower-confidence pixels are treated as missing.
+    min_confidence: Literal[0, 1, 2] = 1
+
+    @model_validator(mode="after")
+    def check_size(self):
+        if min(self.size_px) <= 0:
+            raise ValueError("Sensor depth size must be positive")
+        return self
+
+
 class VideoInput(Contract):
     video_id: str = Field(min_length=1)
     path: Path
@@ -72,6 +94,8 @@ class VideoInput(Contract):
     views: list[ObjectView] = Field(min_length=1)
     scale_reference: ScaleReference | None = None
     capture_poses: list[CapturePose] = Field(default_factory=list)
+    # LiDAR depth replaces the depth model on these frames. Requires capture poses.
+    sensor_depth: list[SensorDepthFrame] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_video(self):
@@ -116,6 +140,19 @@ class VideoInput(Contract):
                 view.frame_index not in self.frame_intrinsics for view in self.views
             ):
                 raise ValueError("Capture poses require the corresponding camera intrinsics")
+        if self.sensor_depth:
+            if not self.capture_poses:
+                raise ValueError("Sensor depth requires the capture poses of the same recording")
+            depth_frames = {frame.frame_index for frame in self.sensor_depth}
+            if len(depth_frames) != len(self.sensor_depth):
+                raise ValueError("Sensor depth frame indices must be unique")
+            if any(view.frame_index not in depth_frames for view in self.views):
+                raise ValueError("Sensor depth must cover every object observation")
+            turns = self.pixel_rotation_ccw
+            for frame in self.sensor_depth:
+                w, h = frame.size_px[::-1] if turns % 2 else frame.size_px
+                if abs((w / h) / (width / height) - 1) > 0.015:
+                    raise ValueError("Sensor depth and annotation image differ in aspect ratio")
         if self.scale_reference and not any(
             view.track_id == self.scale_reference.track_id for view in self.views
         ):
@@ -136,7 +173,9 @@ class MeasurementJob(Contract):
 class DimensionEstimate(Contract):
     cm: float = Field(gt=0)
     method: Literal["metric_depth_view_median", "registered_multiview"]
-    scale_source: Literal["pretrained_depth", "capture_poses", "reference_dimension"]
+    scale_source: Literal[
+        "pretrained_depth", "sensor_depth", "capture_poses", "reference_dimension"
+    ]
     views: int = Field(gt=0)
     # Set when results from several depth models are combined per dimension.
     depth_model_family: str | None = None
