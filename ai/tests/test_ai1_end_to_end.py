@@ -103,3 +103,49 @@ def test_end_to_end_matches_ai1_items_and_reports_both_runs(tmp_path, monkeypatc
     assert report["recognition"]["extra_ai1_items"] == 1
     assert set(report["sizes"]["raw"]["arkit"]["runs"]) == {"gt-mask", "ai1"}
     assert report["sizes"]["raw"]["arkit"]["runs"]["ai1"]["coverage"] > 0
+
+
+def test_report_survives_when_ai1_matches_nothing(tmp_path, monkeypatch):
+    from ai.measurement import moving_video
+
+    class Depth:
+        device = "cpu"
+        family = "depth-anything-v2"
+
+        def __init__(self, *args, **kwargs):
+            self.torch = type("T", (), {"set_num_threads": staticmethod(lambda n: None)})
+
+        def __call__(self, image, turns):
+            return np.full(image.shape[:2], 2.0, np.float32)
+
+    monkeypatch.setattr(moving_video, "MetricDepth", Depth)
+    monkeypatch.chdir(tmp_path)
+    output = Path("set")
+    frames = orbit()
+    written, observed = plan_capture(frames, CORNERS, views=3)
+    metadata, observations = write_capture(
+        output / "scan-abc", "scan-abc", frames, written, observed, FakeSource(), "uid1",
+        "table", CORNERS)
+    videos = make_job(metadata, observations, output / "scan-abc" / "capture.avi",
+                      compare=True).videos
+    (output / "job.json").write_text(
+        MeasurementJob(videos=relative_to_manifest(videos, output)).model_dump_json())
+    (output / "truth.json").write_text(json.dumps({"tracks": [
+        {"video_id": v.video_id, "track_id": "uid1",
+         "dimensions_cm": {"width": 60, "depth": 40, "height": 70}} for v in videos]}))
+    ghost_only = fake_ai1(videos[1].model_copy(update={"views": videos[1].views[:1]}))
+
+    def run(video, folder, weights, device, python):
+        run_dir = ghost_only(video, folder, weights, device, python)
+        lines = (run_dir / "frames.jsonl").read_text().splitlines()
+        records = [json.loads(line) for line in lines]
+        for record in records:  # keep only the ghost item
+            record["detections"] = [d for d in record["detections"] if d["track_id"] == 2]
+        (run_dir / "frames.jsonl").write_text("\n".join(map(json.dumps, records)))
+        return run_dir
+
+    monkeypatch.setattr(e2e, "run_ai1", run)
+    assert e2e.main([str(output), "--weights", "w.pt", "--output", "out"]) == 0
+    report = json.loads(Path("out/report.json").read_text())
+    assert report["recognition"]["found"] == 0
+    assert "uid1" not in report["per_replay"][0]["matched"]

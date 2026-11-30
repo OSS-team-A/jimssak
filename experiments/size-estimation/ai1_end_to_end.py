@@ -37,7 +37,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evaluate_dev import collect, summarize, table  # noqa: E402
 from score_moving_video import EvaluationTruth  # noqa: E402
 
-MIN_IOU = 0.25  # mean mask IoU an AI 1 item needs to count as a ground-truth object
+# Mean mask IoU, over the frames where both masks exist, that an AI 1 item needs to count
+# as a ground-truth object. The ground-truth masks are LiDAR points inside the 3D box, so
+# they are often smaller than a full silhouette and a true match rarely goes above 0.6.
+MIN_IOU = 0.3
 FAMILY = pipeline.SERVICE_DEPTH_MODEL
 
 
@@ -114,15 +117,15 @@ def rle(mask: np.ndarray) -> list[int]:
     return [0] + counts if flat[0] else counts
 
 
-def present(response: MeasurementResponse, truth: EvaluationTruth) -> EvaluationTruth:
+def present(response: MeasurementResponse, truth: EvaluationTruth) -> EvaluationTruth | None:
     """Truth rows the run measured (AI 1 misses objects; those count against coverage)."""
     measured = {(clip.video_id, obj.track_id) for clip in response.videos for obj in clip.objects}
-    return EvaluationTruth(tracks=[t for t in truth.tracks
-                                   if (t.video_id, t.track_id) in measured])
+    tracks = [t for t in truth.tracks if (t.video_id, t.track_id) in measured]
+    return EvaluationTruth(tracks=tracks) if tracks else None
 
 
-def match(truth_views: dict[str, list[ObjectView]], masks, shape) -> dict[str, tuple[str, float]]:
-    """AI 1 item -> (ground-truth track, mean IoU), one-to-one, best overlaps first."""
+def overlaps(truth_views: dict[str, list[ObjectView]], masks, shape):
+    """(mean IoU over shared frames, shared frames, item, track) for every pair that meets."""
     scores = []
     for track, views in truth_views.items():
         truth_masks = [(v.frame_index, _shape_mask(v, shape)) for v in views]
@@ -131,13 +134,18 @@ def match(truth_views: dict[str, list[ObjectView]], masks, shape) -> dict[str, t
             for frame, truth_mask in truth_masks:
                 found = frames.get(frame)
                 if found is None or truth_mask is None:
-                    ious.append(0.0)
                     continue
                 union = np.logical_or(found, truth_mask).sum()
                 ious.append(np.logical_and(found, truth_mask).sum() / union if union else 0.0)
-            scores.append((float(np.mean(ious)), item, track))
+            if ious:
+                scores.append((float(np.mean(ious)), len(ious), item, track))
+    return sorted(scores, reverse=True)
+
+
+def match(scores) -> dict[str, tuple[str, float]]:
+    """AI 1 item -> (ground-truth track, mean IoU), one-to-one, best overlaps first."""
     matched, used = {}, set()
-    for iou, item, track in sorted(scores, reverse=True):
+    for iou, _, item, track in scores:
         if iou < MIN_IOU or item in matched or track in used:
             continue
         matched[item] = (track, iou)
@@ -161,10 +169,17 @@ def ai1_capture(clip, set_dir: Path, work: Path, args) -> tuple[list, dict]:
     truth_views = defaultdict(list)
     for view in clip.views:
         truth_views[view.track_id].append(view)
-    matched = match(truth_views, item_masks(run_dir, shape, scale), shape)
+    scores = overlaps(truth_views, item_masks(run_dir, shape, scale), shape)
+    matched = match(scores)
+    labels = {v.track_id: v.label for v in recognition.video.views}
     stats = {"video_id": clip.video_id, "truth_objects": len(truth_views),
-             "ai1_items": len({v.track_id for v in recognition.video.views}),
-             "matched": {track: round(iou, 3) for track, iou in matched.values()}}
+             "truth_labels": sorted({v.label for v in clip.views}),
+             "ai1_items": len(labels), "ai1_labels": sorted(set(labels.values())),
+             "matched": {track: round(iou, 3) for track, iou in matched.values()},
+             # Best overlap per ground-truth object, matched or not, to see near misses.
+             "best": {track: {"item": item, "label": labels.get(item), "iou": round(iou, 3),
+                              "frames": frames}
+                      for iou, frames, item, track in reversed(scores)}}
     views = []
     for view in recognition.video.views:
         track = matched.get(view.track_id, (f"ai1-{view.track_id}", 0))[0]
@@ -269,13 +284,17 @@ def main(argv=None) -> int:
             "extra_ai1_items": sum(max(0, s.get("ai1_items", 0) - len(s.get("matched", {})))
                                    for s in recognition),
         },
-        "sizes": {stage: summarize({name: collect(r[stage], present(r[stage], subset))
-                                    for name, r in runs.items()}, subset)
+        "sizes": {stage: summarize({name: collect(r[stage], kept)
+                                    for name, r in runs.items()
+                                    if (kept := present(r[stage], subset))}, subset)
                   for stage in ("raw", "deployed")},
         "per_replay": recognition,
     }
     (args.output / "report.json").write_text(json.dumps(report, indent=1) + "\n")
     print(json.dumps(report["recognition"], indent=1))
+    if "ai1" not in {name for section in report["sizes"].values()
+                     for source in section.values() for name in source.get("runs", {})}:
+        print("\nAI 1 matched no ground-truth object, so there are no AI 1 sizes to compare.")
     for stage, section in report["sizes"].items():
         print(f"\n=== {stage} ===" + table(section))
     return 0
