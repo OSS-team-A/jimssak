@@ -248,7 +248,10 @@ def main(argv=None) -> int:
         try:
             videos, stats = ai1_capture(clip, args.set, work, args)
         except Exception as error:  # one bad replay should not stop the run
-            stats = {"video_id": clip.video_id, "error": str(error)[-500:]}
+            # Count its objects as missed: "no furniture found" is a recognition result too.
+            stats = {"video_id": clip.video_id, "error": str(error)[-500:],
+                     "truth_objects": len({view.track_id for view in clip.views}),
+                     "truth_labels": sorted({view.label for view in clip.views})}
             videos = []
         recognition.append(stats)
         ai1_videos += videos
