@@ -265,3 +265,62 @@ def test_view_cut_at_a_side_keeps_only_its_height():
     # behind something): nothing from this view.
     assert _flat_object_view(100, 0, 300, 300, complete=False) == {}
     assert _flat_object_view(100, 100, 300, 400, complete=False) == {}
+
+
+def test_lidar_video_uses_sensor_depth_and_loads_no_model(monkeypatch, tmp_path):
+    from ai.measurement import moving_video, sensor_depth
+
+    class ModelDepth:
+        device = "cpu"
+        family = "depth-anything-v2"
+
+        def __call__(self, image, turns):
+            return np.full(image.shape[:2], 2.0)
+
+    def no_model(*args, **kwargs):
+        raise AssertionError("a LiDAR video must not load a depth model")
+
+    image = np.zeros((100, 100, 3), dtype=np.uint8)
+    sensor_depth.write(tmp_path / "depth" / "000005.f16", np.full((25, 25), 2.0))
+    clip = {
+        "path": "clip.avi", "annotation_size_px": [100, 100],
+        "intrinsics": {"fx": 100, "fy": 100, "cx": 50, "cy": 50},
+        "capture_poses": [{
+            "frame_index": 5, "world_to_camera_rotation": np.eye(3).tolist(),
+            "world_to_camera_translation_m": [0, 0, 0],
+        }],
+        "views": [{"frame_index": 5, "track_id": "desk", "label": "desk",
+                   "bbox": {"x1": 25, "x2": 75, "y1": 25, "y2": 75}, "camera_up": [0, -1, 0]}],
+    }
+    lidar = dict(clip, video_id="lidar", sensor_depth=[
+        {"frame_index": 5, "path": "depth/000005.f16", "size_px": [25, 25]}])
+    monkeypatch.setattr(moving_video, "_video_frames", lambda *args: [(5, image)])
+    (tmp_path / "clip.avi").write_bytes(b"mock video bytes")
+    expected = moving_video.estimate_video(VideoInput(**dict(clip, video_id="model")),
+                                           ModelDepth())
+    monkeypatch.setattr(moving_video, "MetricDepth", no_model)
+    job = moving_video.MeasurementJob.model_validate({"videos": [lidar]})
+    (result,) = moving_video.estimate_job(job, base_directory=tmp_path).videos
+    assert result.depth_model_family == sensor_depth.LIDAR_FAMILY
+    width = result.objects[0].dimensions["width"]
+    assert width.scale_source == "sensor_depth"
+    assert width.cm == pytest.approx(expected.objects[0].dimensions["width"].cm, rel=1e-3)
+
+
+def test_sensor_depth_must_cover_views_and_needs_capture_poses():
+    base = {
+        "video_id": "lidar", "path": "clip.avi", "annotation_size_px": [100, 100],
+        "intrinsics": {"fx": 100, "fy": 100, "cx": 50, "cy": 50},
+        "views": [{"frame_index": 5, "track_id": "desk", "label": "desk",
+                   "bbox": {"x1": 25, "x2": 75, "y1": 25, "y2": 75}}],
+        "sensor_depth": [{"frame_index": 4, "path": "d.f16", "size_px": [25, 25]}],
+    }
+    with pytest.raises(ValueError, match="capture poses"):
+        VideoInput(**base)
+    poses = [{"frame_index": 5, "world_to_camera_rotation": np.eye(3).tolist(),
+              "world_to_camera_translation_m": [0, 0, 0]}]
+    with pytest.raises(ValueError, match="cover every object"):
+        VideoInput(**base, capture_poses=poses)
+    wide = [{"frame_index": 5, "path": "d.f16", "size_px": [32, 24]}]
+    with pytest.raises(ValueError, match="aspect ratio"):
+        VideoInput(**(base | {"sensor_depth": wide}), capture_poses=poses)

@@ -1,4 +1,4 @@
-"""Compare measurement runs on the development set, split by ARKit and plain RGB videos.
+"""Compare measurement runs on the development set, split by ARKit, LiDAR and plain RGB videos.
 
     PYTHONPATH=. python experiments/size-estimation/evaluate_dev.py outputs/dev-eval/truth.json \
         dav2=outputs/dev-eval/dav2.json dp=outputs/dev-eval/dp.json \
@@ -17,10 +17,10 @@ from statistics import mean, median
 
 from score_moving_video import EvaluationTruth, score
 
+from ai.measurement.calibration import kind_of
 from ai.measurement.moving_contract import MeasurementResponse
 
 AXES = ("width", "depth", "height")
-SOURCES = {"capture_poses": "arkit", "rgb_metric_depth_pnp": "rgb"}
 
 
 def collect(response: MeasurementResponse, truth: EvaluationTruth) -> dict:
@@ -36,7 +36,7 @@ def collect(response: MeasurementResponse, truth: EvaluationTruth) -> dict:
                 continue
             rows[(track["video_id"], track["track_id"], axis)] = (
                 entry["error_cm"], entry["error_cm"] / entry["reference_cm"],
-                measured.dimensions[axis].method, SOURCES[clip.pose_source],
+                measured.dimensions[axis].method, kind_of(clip),
             )
     return rows
 
@@ -45,9 +45,11 @@ def summarize(runs: dict[str, dict], truth: EvaluationTruth) -> dict:
     eligible = {(t.video_id, t.track_id, axis) for t in truth.tracks for axis in AXES
                 if axis in t.dimensions_cm}
     report = {}
-    for source in ("arkit", "rgb"):
+    for source in ("arkit", "lidar", "rgb"):
         keys = {k for k in eligible
                 if any(k in rows and rows[k][3] == source for rows in runs.values())}
+        if not keys:
+            continue
         common = sorted(k for k in keys if all(k in rows for rows in runs.values()))
         section = {"eligible_dimensions": len(keys), "common_dimensions": len(common),
                    "runs": {}}

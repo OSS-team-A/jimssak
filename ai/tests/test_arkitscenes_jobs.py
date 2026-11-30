@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -330,3 +331,28 @@ def test_plan_scene_needs_two_objects_in_one_stretch():
     both = frames + late
     far = (plan[0], plan[1]), ([i + 60 for i in plan[0]], [i + 60 for i in plan[1]])
     assert plan_scene(both, {"a": far[0], "b": far[1]}, max_span_s=45) is None
+
+
+def test_lidar_replay_writes_depth_and_adds_a_lidar_video(tmp_path, monkeypatch):
+    from ai.measurement.arkit_capture import make_job
+
+    class DepthSource(FakeSource):
+        def depth(self, stamp):
+            return np.full((192, 256), 2.5, np.float32)
+
+    monkeypatch.chdir(tmp_path)
+    output = Path("outputs") / "dev-eval"
+    frames = orbit()
+    written, observed = plan_capture(frames, CORNERS, views=3)
+    folder = output / "scan-abc"
+    metadata, observations = write_capture(
+        folder, "scan-abc", frames, written, observed, DepthSource(), "uid1", "table", CORNERS,
+        lidar=True,
+    )
+    assert metadata.schema_version == 2 and metadata.has_depth
+    assert (folder / metadata.frames[0].depth_file).stat().st_size == 256 * 192 * 2
+    videos = make_job(metadata, observations, folder / "capture.avi", compare=True).videos
+    assert [clip.video_id for clip in videos] == ["scan-abc-rgb", "scan-abc", "scan-abc-lidar"]
+    fixed = relative_to_manifest(videos, output)
+    assert all((output / frame.path).exists() for frame in fixed[2].sensor_depth)
+    assert str(fixed[2].sensor_depth[0].path).startswith("scan-abc/depth/")

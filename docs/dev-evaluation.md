@@ -69,6 +69,20 @@ PYTHONPATH=. python experiments/size-estimation/evaluate_dev.py outputs/dev-eval
 모든 실행이 공통으로 측정한 치수만 평균하므로, 어려운 물품을 건너뛴 실행이 더 좋아 보이지 않는다.
 `best by axis`는 이 개발용 장면에서 치수별로 가장 좋은 실행이다. 결합 규칙은 이 결과로 정한다.
 
+## LiDAR 깊이와 비교하기
+
+ARKitScenes에는 iPad LiDAR 깊이(`lowres_depth`)가 들어 있다. 1번에 `--lidar`를 붙이면 프레임마다
+iPhone 촬영 앱과 같은 형식(`depth/NNNNNN.f16`)으로 깊이를 저장하고, 영상마다 `<장면>-<가구>-lidar`를
+하나 더 만든다. 2번 실행 결과의 `-lidar` 영상은 깊이 모델 대신 LiDAR 깊이로 잰 값이고, 6번 표에서
+`[lidar]` 묶음으로 따로 나온다.
+
+```bash
+python -m ai.training.arkitscenes_jobs experiments/size-estimation/arkitscenes-split.json --metadata outputs/arkit-depth-fix/metadata.csv --scenes 25 --lidar --cache outputs/arkitscenes-cache --output outputs/dev-eval-lidar
+```
+
+주의: 이 평가의 마스크도 LiDAR 점으로 만든 것이라 LiDAR 깊이와 경계가 딱 맞는다. 실제 촬영에서는
+인식 모델의 마스크를 쓰므로 `[lidar]` 오차는 최선의 경우로 읽는다.
+
 ## 시간
 
 2~4번은 일반 영상 프레임이 많아서 오래 걸린다. Depth Anything V2는 맥 GPU에서 프레임당

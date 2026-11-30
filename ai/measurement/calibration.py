@@ -27,13 +27,23 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median
 
-from ai.measurement.moving_contract import MeasurementResponse
+from ai.measurement.moving_contract import MeasurementResponse, VideoResult
+from ai.measurement.sensor_depth import LIDAR_FAMILY
 
 AXES = ("width", "depth", "height")
 KINDS = {"capture_poses": "arkit", "rgb_metric_depth_pnp": "rgb"}
 MIN_SAMPLES = 10
 SCAN_ID = re.compile(r"(?<!\d)(\d{8})(?!\d)")
 QUALIFIER = "size_calibrated"
+
+
+def kind_of(clip: VideoResult) -> str:
+    """"rgb", "arkit" (poses + depth model) or "lidar" (poses + LiDAR depth).
+
+    LiDAR videos are their own kind so factors learned for a depth model never touch them."""
+    if clip.depth_model_family == LIDAR_FAMILY:
+        return "lidar"
+    return KINDS[clip.pose_source]
 
 
 def _key(kind: str, axis: str, method: str | None = None) -> str:
@@ -45,7 +55,7 @@ def samples(response: MeasurementResponse, truth: dict) -> list[dict]:
     references = {(t["video_id"], t["track_id"]): t["dimensions_cm"] for t in truth["tracks"]}
     rows = []
     for clip in response.videos:
-        kind = KINDS[clip.pose_source]
+        kind = kind_of(clip)
         if clip.scale.status == "reference_scaled":
             continue  # already scaled by a known length
         for track in clip.objects:
@@ -91,7 +101,7 @@ def apply(response: MeasurementResponse, calibration: dict,
     and so are videos of a kind in ``skip_kinds`` (corrected another way)."""
     videos = []
     for clip in response.videos:
-        kind = KINDS[clip.pose_source]
+        kind = kind_of(clip)
         if clip.scale.status == "reference_scaled" or kind in skip_kinds:
             videos.append(clip)
             continue
