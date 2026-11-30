@@ -77,3 +77,44 @@ python -m ai.measurement.calibration apply outputs/result.json --calibration ai/
 
 배율은 깊이 모델마다 다르므로 모델별로 따로 학습한다. 최종 평가용 장면은 학습과 배율
 선택에 쓰지 않는다.
+
+## 학습형 보정 (일반 영상)
+
+축별 배율은 같은 축의 모든 측정값에 같은 숫자를 곱한다. 그런데 일반 영상의 오차는 축뿐 아니라
+가구 종류, 다른 두 치수, 측정 방식, 관측 수에 따라서도 달라진다. 그래서 이 특징들로
+`log(정답 / 측정값)`을 예측하는 작은 트리 모델(그래디언트 부스팅, 트리 300개, 깊이 3)을 학습했다.
+
+- 코드: `ai/measurement/learned_correction.py`, 모델: `ai/measurement/calibration/learned-depth-anything-v2.json`
+- 학습은 scikit-learn(`pip install -e '.[train]'`)으로 하고, 트리를 JSON으로 내보낸다.
+  서비스는 numpy로만 계산한다. 내보낸 트리의 예측은 scikit-learn 예측과 같다(최대 차이 0).
+- 일반 영상(`rgb_metric_depth_pnp`)에만 적용한다. ARKit 캡처는 기존 축별 배율을 그대로 쓴다.
+- 크기 분포(`size_prior`)는 이 보정의 오차 모델로 당긴다. 오차 모델은 방을 5묶음으로 나눠, 학습에 안 쓴 방에 대한 예측의 잔차로 구했다.
+
+### 학습 데이터
+- 개발용 장면 200개(`outputs/dev-eval-200`, ARKitScenes Validation): 치수 504개
+- ARKitScenes **Training** 폴드에서 방 400곳을 골라 새로 만든 측정(`outputs/train-eval-400`): 방 183곳, 가구 284개, 치수 852개
+- 합계: 방 258곳, 치수 1,356개. 최종 평가용 holdout은 쓰지 않았다.
+
+### 결과 (개발용 장면 200개, 일반 영상, 방 하나씩 빼는 교차검증, 크기 분포까지)
+배포와 같은 절차로 쟀다. 빼 둔 방은 트리, 오차 모델, 크기 분포 학습에 모두 쓰지 않았다.
+
+| 방식 | 평균 오차 | 5cm 이내 | 10cm 이내 |
+|---|---:|---:|---:|
+| 축별 배율 (이전, 개발 200으로 학습) | 11.28cm | 35% | 61% |
+| 축별 배율 (개발 + 학습 400) | 11.15cm | 35% | 61% |
+| **학습형 보정 (개발 + 학습 400)** | **10.78cm** | 35% | 63% |
+
+데이터를 1.7배 늘려도 개선은 0.1~0.4cm였다. 남은 오차는 보정이 아니라 깊이 모델과 가구 영역에서 생긴다.
+
+재현:
+```bash
+pip install -e '.[train]'
+python -m ai.measurement.learned_correction fit \
+    --set outputs/dev-eval-200 --set outputs/train-eval-400 \
+    --metadata outputs/arkit-depth-fix/metadata.csv \
+    --evaluate outputs/dev-eval-200 \
+    --size-prior ai/measurement/calibration/size-prior-depth-anything-v2.json \
+    --objects outputs/arkitscenes-dev-objects.csv \
+    --output ai/measurement/calibration/learned-depth-anything-v2.json
+```
+Training 폴드 데이터는 `outputs/more-data/run.sh`로 만들었다(장면 목록 `experiments/size-estimation/arkitscenes-train-scans.txt`, 방마다 장면 하나, seed 20261130).
