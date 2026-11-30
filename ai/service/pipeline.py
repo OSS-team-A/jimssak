@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ai.measurement import calibration, size_prior, standard_sizes
+from ai.measurement import calibration, learned_correction, size_prior, standard_sizes
 from ai.measurement.moving_contract import MeasurementJob, MeasurementResponse, VideoInput
 from ai.service import result_v2
 
@@ -65,6 +65,10 @@ def load_size_prior(family: str | None, directory: Path = CALIBRATION_DIR) -> di
     return load_calibration(f"size-prior-{family}" if family else None, directory)
 
 
+def load_learned(family: str | None, directory: Path = CALIBRATION_DIR) -> dict | None:
+    return load_calibration(f"learned-{family}" if family else None, directory)
+
+
 def analyze(path: Path, recognition: Recognition, measure, *, analysis_id: str,
             video_id: str, region: str = "kr", calibration_dir: Path = CALIBRATION_DIR,
             progress: Callable[[float], None] | None = None) -> dict:
@@ -81,9 +85,18 @@ def analyze(path: Path, recognition: Recognition, measure, *, analysis_id: str,
     if factors is None:
         warnings.append(result_v2.WARNINGS["size_not_calibrated"])
     else:
-        response = calibration.apply(response, factors)
+        # Plain RGB videos get the learned correction when one exists for the depth model;
+        # the per-axis factors cover the rest (ARKit captures).
+        learned = load_learned(result.depth_model_family, calibration_dir)
+        if learned is not None:
+            response = learned_correction.apply(response, learned)
+        response = calibration.apply(
+            response, factors,
+            skip_kinds=frozenset({learned_correction.KIND}) if learned else frozenset())
         # Its error model is that of calibrated estimates, so only after calibration.
         prior = load_size_prior(result.depth_model_family, calibration_dir)
+        if prior is not None and learned is not None:
+            prior = {**prior, "errors": {**prior["errors"], **learned["errors"]}}
         if prior is not None:
             # Labels with a catalog for the region are pulled toward it instead (below).
             response = size_prior.apply(response, prior,

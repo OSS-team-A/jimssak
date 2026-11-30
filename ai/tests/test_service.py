@@ -1,10 +1,17 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from ai.measurement import learned_correction
 from ai.measurement.calibration import factor_for
-from ai.measurement.moving_contract import MeasurementJob, VideoResult
+from ai.measurement.moving_contract import MeasurementJob, MeasurementResponse, VideoResult
 from ai.service import result_v2
-from ai.service.pipeline import NoFurniture, Recognition, analyze, load_calibration
+from ai.service.pipeline import (
+    NoFurniture,
+    Recognition,
+    analyze,
+    load_calibration,
+    load_learned,
+)
 from ai.service.worker import Backend, Worker
 from backend.app.config import Settings
 from backend.app.main import create_app
@@ -75,10 +82,15 @@ def test_analyze_calibrates_and_snaps_beds(tmp_path):
     )
     body = analyze(tmp_path / "v.mp4", recognition(), lambda clip: raw,
                    analysis_id="an_1", video_id="m1")
+    # Plain RGB video: the learned correction replaces the per-axis factor.
+    learned = learned_correction.apply(MeasurementResponse(videos=[raw]),
+                                       load_learned("depth-anything-v2"))
+    corrected = learned.videos[0].objects[0].dimensions["width"].cm
     factor = factor_for(load_calibration("depth-anything-v2"), "rgb", "width",
                         "registered_multiview")
     tv, bed, desk = body["items"]
-    assert tv["dimensions_cm"]["width"] == pytest.approx(185.0 * factor, abs=0.1)
+    assert tv["dimensions_cm"]["width"] == pytest.approx(corrected, abs=0.1)
+    assert corrected != pytest.approx(185.0 * factor, abs=0.1)
     # Desks are then pulled toward the Korean catalog instead of the size prior.
     assert desk["size_adjustment"] == "catalog_prior"
     assert 72 <= desk["dimensions_cm"]["height"] <= 75

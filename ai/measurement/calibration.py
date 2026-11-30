@@ -85,12 +85,14 @@ def factor_for(calibration: dict, kind: str, axis: str, method: str) -> float | 
     return None
 
 
-def apply(response: MeasurementResponse, calibration: dict) -> MeasurementResponse:
-    """Scale width, depth and height; videos scaled by a known length are left alone."""
+def apply(response: MeasurementResponse, calibration: dict,
+          skip_kinds: frozenset[str] = frozenset()) -> MeasurementResponse:
+    """Scale width, depth and height; videos scaled by a known length are left alone,
+    and so are videos of a kind in ``skip_kinds`` (corrected another way)."""
     videos = []
     for clip in response.videos:
         kind = KINDS[clip.pose_source]
-        if clip.scale.status == "reference_scaled":
+        if clip.scale.status == "reference_scaled" or kind in skip_kinds:
             videos.append(clip)
             continue
         objects = []
