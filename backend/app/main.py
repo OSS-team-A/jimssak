@@ -14,6 +14,7 @@ from .api.move_chat import router as move_chat_router
 from .api.moves import router as moves_router
 from .api.offers import router as offers_router
 from .api.routes import router
+from .api.vendor_internal import router as vendor_internal_router
 from .config import Settings
 from .db import Database
 from .services.address_search import JusoAddressSearch
@@ -115,6 +116,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(inventory_router)
     app.include_router(comparison_router)
     app.include_router(offers_router)
+    app.include_router(vendor_internal_router)
     app.include_router(move_chat_router)
     app.include_router(addresses_router)
     app.include_router(analysis_worker_router)
