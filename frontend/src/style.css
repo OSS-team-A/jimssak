@@ -389,10 +389,12 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .review-inventory-table-head { display: grid; grid-template-columns: 11.7% 24.9% 22.8% 40.6%; align-items: center; min-height: 34px; padding: 8px 0; border-bottom: 1px solid #e5e8eb; color: #6b7684; }
 .review-inventory-table-head span:first-child, .review-inventory-table-head span:nth-child(3) { color: #8b95a1; font-size: 10px; line-height: 15px; }
 .review-inventory-table-head span:nth-child(2), .review-inventory-table-head span:nth-child(4) { font-size: 12px; line-height: 18px; }
-.review-inventory-row { display: grid; grid-template-columns: 11.4% 15.2% 33% 33.3% 7.1%; align-items: center; min-height: 67px; border-bottom: 1px solid #e5e8eb; color: #333d4b; }
+.review-inventory-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 87px minmax(0, 112px) 20px; column-gap: 6px; align-items: center; min-height: 67px; padding-block: 12px; border-bottom: 1px solid #e5e8eb; color: #333d4b; }
 .review-inventory-row small { color: #8b95a1; font-size: 11px; line-height: 17px; }
-.review-inventory-row strong { overflow-wrap: anywhere; font-size: 14px; line-height: 21px; }
-.review-inventory-row > span { color: #333d4b; font-size: 12px; line-height: 18px; white-space: nowrap; }
+.review-inventory-row strong { min-width: 0; padding-inline: 4px; overflow-wrap: anywhere; font-size: 14px; line-height: 21px; }
+.review-inventory-row > span { min-width: 0; color: #333d4b; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.review-inventory-row .review-expand { width: 20px; }
+@media (max-width: 360px) { .review-inventory-row { grid-template-columns: 22px minmax(0, 1fr) 80px minmax(0, 70px) 18px; column-gap: 4px; } .review-inventory-row .review-quantity { width: 80px; } .review-inventory-row .review-quantity button { width: 21px; } .review-inventory-row .review-quantity b { width: 32px; } .review-inventory-row .review-expand { width: 18px; } }
 .review-quantity { display: flex; align-items: center; width: 87px; height: 32px; padding: 3px 2px; border-radius: 10px; background: #f2f4f6; }
 .review-quantity button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; background: transparent; }
 .review-quantity button img { display: block; }
