@@ -7,6 +7,8 @@ import { ApiError } from '../api/client';
 import type { AddressCandidate, MoveSnapshot } from '../types/move';
 import { buildingNote, elevatorLabel, emptyMoveInfoDraft, fromMoveSnapshot, toPlaceInput, type MoveInfoDraft, type PlaceDraft } from '../features/moveInfoAdapter';
 import calendarClockIcon from '../assets/move-calendar-clock.svg';
+import scheduleTodayDot from '../assets/schedule-today-dot.svg';
+import scheduleTipInfo from '../assets/schedule-tip-info.svg';
 import searchIcon from '../assets/move-search.svg';
 import searchClearIcon from '../assets/move-search-clear.svg';
 import backChevronIcon from '../assets/move-back-chevron.png';
@@ -201,15 +203,16 @@ export function MoveInfoPage() {
             {Array.from({ length: firstDay }, (_, index) => <span key={`gap-${index}`} />)}
             {Array.from({ length: monthDays }, (_, index) => {
               const date = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(index + 1).padStart(2, '0')}`;
-              return <button type="button" key={date} disabled={date < today || date > latest} className={pickedDate === date ? 'selected' : ''}
-                onClick={() => setPickedDate(date)}>{index + 1}</button>;
+              return <button type="button" key={date} disabled={date < today || date > latest}
+                className={`${pickedDate === date ? 'selected' : ''}${date === today ? ' is-today' : ''}`}
+                onClick={() => setPickedDate(date)}>{index + 1}{date === today && <img src={scheduleTodayDot} alt="" />}</button>;
             })}
           </div>
           <div className="time-heading"><h3>이사 시작 시간</h3><button type="button" className="time-tip-button" aria-expanded={tipOpen} aria-controls="time-tip" onClick={event => {
             const bounds = event.currentTarget.getBoundingClientRect();
             setTipAnchor({ right: window.innerWidth - bounds.right, bottom: window.innerHeight - bounds.top + 17 });
             setTipOpen(open => !open);
-          }}>tip</button></div>
+          }} aria-label="이사 시작 시간 안내"><img src={scheduleTipInfo} alt="" /></button></div>
           <div className="time-options">{times.map(time => <button type="button" key={time} className={pickedTime === time ? 'selected' : ''}
             onClick={() => setPickedTime(time)}>{Number(time.slice(0, 2)) < 12 ? '오전' : '오후'} {Number(time.slice(0, 2)) % 12 || 12}:00</button>)}</div>
         </> : <>
