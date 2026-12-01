@@ -268,6 +268,9 @@ export function ChatPage() {
       answers: current.step >= 1 && current.step <= 3
         ? [...current.answers, { step: current.step, text: questions[current.step - 1].skip }]
         : current.answers,
+      chatMessages: current.step >= 1 && current.step <= 3
+        ? [...current.chatMessages, { step: current.step, role: 'user', content: questions[current.step - 1].skip }]
+        : current.chatMessages,
       choices: [],
       pendingProposal: null,
       step: Math.min(current.step + 1, 4),
