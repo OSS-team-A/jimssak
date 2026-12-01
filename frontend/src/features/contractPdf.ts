@@ -10,7 +10,7 @@ const border = '#d8dee4';
 const pale = '#f0f7f5';
 const mint = '#8ef0df';
 
-function cell(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, w: number, h: number, label = false) {
+function cell(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, w: number, h: number, label = false, center = false) {
   ctx.fillStyle = label ? pale : '#fff';
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = border;
@@ -18,11 +18,13 @@ function cell(ctx: CanvasRenderingContext2D, value: string, x: number, y: number
   ctx.strokeRect(x + .4, y + .4, w - .8, h - .8);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(x + 6, y, w - 12, h);
+  const inset = center ? 2 : 6;
+  ctx.rect(x + inset, y, w - inset * 2, h);
   ctx.clip();
   ctx.fillStyle = ink;
   ctx.font = `${label ? 600 : 400} 8px Pretendard, sans-serif`;
-  ctx.fillText(value, x + 7, y + h / 2 + 3);
+  ctx.textAlign = center ? 'center' : 'left';
+  ctx.fillText(value, center ? x + w / 2 : x + 7, y + h / 2 + 3);
   ctx.restore();
 }
 function band(ctx: CanvasRenderingContext2D, value: string, y: number) {
@@ -89,19 +91,19 @@ export async function downloadContractPdf(moveId: string, guestToken: string, of
   row(ctx, 137, '발송지', address(origin));
   row(ctx, 159, '배송지', address(destination));
   band(ctx, '이사화물의 주요내역', 181);
-  cell(ctx, '번호', 40, 203, 30, 22, true);
-  cell(ctx, '품목명 및 주요내역', 70, 203, 228, 22, true);
-  cell(ctx, '수량/무게/부피', 298, 203, 88, 22, true);
-  cell(ctx, '운임단가', 386, 203, 84, 22, true);
+  cell(ctx, '번호', 40, 203, 26, 22, true, true);
+  cell(ctx, '품목명 및 주요내역', 66, 203, 186, 22, true);
+  cell(ctx, '수량/무게/부피', 252, 203, 132, 22, true);
+  cell(ctx, '운임단가', 384, 203, 86, 22, true);
   cell(ctx, '금액', 470, 203, 85, 22, true);
   for (let index = 0; index < rowCount; index++) {
     const item = entries[index];
     const y = 225 + index * 22;
-    cell(ctx, item ? String(index + 1) : '', 40, y, 30, 22);
-    cell(ctx, item?.label_ko ?? '', 70, y, 228, 22);
+    cell(ctx, item ? String(index + 1) : '', 40, y, 26, 22, false, true);
+    cell(ctx, item?.label_ko ?? '', 66, y, 186, 22);
     const size = item ? inventorySize(item) : '';
-    cell(ctx, item ? `${item.quantity}개 / ${size === '확인 필요' ? size : `${size} cm`}` : '', 298, y, 88, 22);
-    cell(ctx, item ? '업체 확인' : '', 386, y, 84, 22);
+    cell(ctx, item ? `${item.quantity}개 / ${size === '확인 필요' ? size : `${size} cm`}` : '', 252, y, 132, 22);
+    cell(ctx, item ? '업체 확인' : '', 384, y, 86, 22);
     cell(ctx, item ? '업체 확인' : '', 470, y, 85, 22);
   }
   ctx.save();
