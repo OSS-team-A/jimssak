@@ -9,6 +9,7 @@ export type AddressCandidate = {
 export type PlaceInput = {
   road_address: string; detail_address?: string | null; floor?: number | null;
   elevator?: 'available' | 'unavailable' | 'unknown';
+  ladder?: 'use' | 'not_use';
   building_name?: string | null; adm_cd?: string; mountain?: boolean; lot_main?: number; lot_sub?: number;
 };
 export type MoveUpdate = {
@@ -21,8 +22,8 @@ export type MoveSnapshot = {
     room_video: { status: 'empty' | 'uploaded'; video: { media_id: string; filename: string } | null };
     analysis: { status: 'not_started' | 'queued' | 'running' | 'completed' | 'failed'; progress?: number | null; item_count?: number | null; demo?: boolean; error?: { code?: string; message?: string } | null };
     inventory: { status: 'not_started' | 'empty' | 'draft' | 'confirmed'; item_count?: number; total_quantity?: number };
-    origin: { status: 'empty' | 'partial' | 'filled'; value: (PlaceInput & { building: { status: string }; elevator: string }) | null };
-    destination: { status: 'empty' | 'partial' | 'filled'; value: (PlaceInput & { building: { status: string }; elevator: string }) | null };
+    origin: { status: 'empty' | 'partial' | 'filled'; value: (PlaceInput & { building: { status: string }; elevator: 'available' | 'unavailable' | 'unknown'; ladder: 'use' | 'not_use'; ladder_source: 'user' | 'default' }) | null };
+    destination: { status: 'empty' | 'partial' | 'filled'; value: (PlaceInput & { building: { status: string }; elevator: 'available' | 'unavailable' | 'unknown'; ladder: 'use' | 'not_use'; ladder_source: 'user' | 'default' }) | null };
     route: { status: 'not_ready' | 'found' | 'not_found' | 'failed'; distance_m: number | null };
     schedule: { status: 'empty' | 'filled'; value: { move_date: string; start_time: string } | null };
   };
