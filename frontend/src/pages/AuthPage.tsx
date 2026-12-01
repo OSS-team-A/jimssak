@@ -9,6 +9,7 @@ import { claimMove } from '../api/moves';
 export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const isSignup = mode === 'signup';
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -52,6 +53,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       </div>
       <div className="auth-fields">
         {isSignup && <label>이름<input autoComplete="name" placeholder="이름을 입력해주세요" value={name} onChange={e => setName(e.target.value)} required /></label>}
+        {isSignup && <label>전화번호<input type="tel" autoComplete="tel" inputMode="tel" placeholder="전화번호를 입력해주세요" value={phone} onChange={e => setPhone(e.target.value)} /></label>}
         <label>이메일<input type="email" autoComplete="email" inputMode="email" placeholder="example@email.com" value={email} onChange={e => setEmail(e.target.value)} required /></label>
         <label>비밀번호<input type="password" autoComplete={isSignup ? 'new-password' : 'current-password'} placeholder="비밀번호를 입력해주세요" value={password} onChange={e => setPassword(e.target.value)} required /></label>
         {isSignup && <label>비밀번호 확인<input type="password" autoComplete="new-password" placeholder="비밀번호를 한 번 더 입력해주세요" value={confirmation} onChange={e => setConfirmation(e.target.value)} required /></label>}
