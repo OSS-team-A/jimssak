@@ -480,7 +480,7 @@ export function InventoryPage() {
             setExpanded(current => current === item.item_id ? null : item.item_id);
           }} aria-label={`${item.label_ko} 상세 ${expanded === item.item_id ? '닫기' : '보기'}`} aria-expanded={expanded === item.item_id} aria-controls={`inventory-detail-${item.item_id}`}><img src={inventoryChevronDown} alt="" /></button></div>
           <div id={`inventory-detail-${item.item_id}`} className={`review-inventory-collapsible${expanded === item.item_id ? ' is-open' : ''}`} aria-hidden={expanded !== item.item_id}>
-            <div className="review-inventory-collapsible-inner"><div className="review-inventory-detail"><InventoryPhoto path={openedItems.has(item.item_id) ? item.snapshots[0]?.image_url ?? null : null} label={item.label_ko} guestToken={move?.guest_token ?? ''} /><dl><dt>크기</dt><dd>{inventorySize(item, true)}</dd><dt>예상 무게</dt><dd>{inventoryWeight(item)}</dd><dt>분리 여부</dt><dd>{item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '분리 불필요'}</dd><dt>검토</dt><dd>{item.needs_review ? item.review_reasons.join(' · ') || '확인 필요' : '확인 완료'}</dd></dl></div></div>
+            <div className="review-inventory-collapsible-inner"><div className="review-inventory-detail"><InventoryPhoto path={openedItems.has(item.item_id) ? item.snapshots[0]?.image_url ?? null : null} label={item.label_ko} guestToken={move?.guest_token ?? ''} /><dl><dt>크기</dt><dd>{inventorySize(item)}</dd><dt>예상 무게</dt><dd>{inventoryWeight(item)}</dd><dt>분리 여부</dt><dd>{item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '분리 불필요'}</dd><dt>검토</dt><dd>{item.needs_review ? item.review_reasons.join(' · ') || '확인 필요' : '확인 완료'}</dd></dl></div></div>
           </div>
         </div>)}
       </div>

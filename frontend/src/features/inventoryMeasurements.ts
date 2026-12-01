@@ -9,28 +9,26 @@ const asCentimeters = (value: string, unit: string) => {
   return Number(centimeters.toFixed(2));
 };
 
-// The chat API keeps measurements without a known axis in notes. Show the
-// original measurement instead of assigning it to width, depth, or height.
-export function inventorySize(item: MeasuredItem, includeUnit = false): string {
+// The chat API keeps measurements without a known axis in notes. Convert only
+// the unit; never assign an unknown measurement to width, depth, or height.
+export function inventorySize(item: MeasuredItem): string {
   const { width, depth, height } = item.dimensions_cm;
   if (width != null && depth != null && height != null) {
-    return `${width} × ${depth} × ${height}${includeUnit ? ' cm' : ''}`;
+    return `${width} × ${depth} × ${height}`;
   }
-  const known = ([['가로', width], ['깊이', depth], ['높이', height]] as const)
-    .map(([axis, value]) => value == null ? null : `${axis} ${value}cm`)
-    .filter((value): value is string => value !== null);
-  if (known.length) return known.join(' · ');
+  if (width != null || depth != null || height != null) {
+    return [width, depth, height].map(value => value ?? '–').join(' × ');
+  }
   const notes = item.notes ?? '';
   const raw = notes.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)(?:\s*[x×*]\s*(\d+(?:\.\d+)?))?\s*(mm|cm|인치|inch)/i);
   if (raw) {
     const values = [raw[1], raw[2], raw[3]].filter((value): value is string => value !== undefined);
     const result = values.map(value => asCentimeters(value, raw[4])).join(' × ');
-    return `${result}${includeUnit ? ' cm' : ''}`;
+    return result;
   }
   const single = notes.match(/(?:(가로|세로|깊이|높이)\s*[:：]?\s*)?(\d+(?:\.\d+)?)\s*(mm|cm|인치|inch)/i);
   if (single) {
-    const result = `${single[1] ? `${single[1]} ` : ''}${asCentimeters(single[2], single[3])}`;
-    return `${result}${includeUnit ? ' cm' : ''}`;
+    return String(asCentimeters(single[2], single[3]));
   }
   return '확인 필요';
 }
