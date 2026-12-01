@@ -12,7 +12,7 @@ import { navigateReview, useReview, type ReviewDraft } from '../features/review'
 import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
 import { downloadReviewPdf } from '../features/reviewPdf';
 import { downloadContractPdf } from '../features/contractPdf';
-import { mockOffers } from '../features/mockOffers';
+import { createContractDraft, getOfferRequest, listOffers, requestOffers, type OfferRequest, type VendorOffer } from '../api/offers';
 import { nextMoveCondition, placeForConditionPatch, type ConditionAnswer } from '../features/moveConditionAdapter';
 import type { Inventory, MoveSnapshot } from '../types/move';
 import chatAvatar from '../assets/chat-avatar.svg';
@@ -174,6 +174,10 @@ export function ChatPage() {
   const [sending, setSending] = useState(false);
   const [pdfNotice, setPdfNotice] = useState<PdfNoticeState | null>(null);
   const [contractNotice, setContractNotice] = useState<PdfNoticeState | null>(null);
+  const [offerRequest, setOfferRequest] = useState<OfferRequest | null>(null);
+  const [offerError, setOfferError] = useState('');
+  const [offerBusy, setOfferBusy] = useState(false);
+  const [offerRetry, setOfferRetry] = useState(0);
   const [animatedReplyKey, setAnimatedReplyKey] = useState<string | null>(null);
   const [delayedStep, setDelayedStep] = useState<number | null>(null);
   const [moveSnapshot, setMoveSnapshot] = useState<MoveSnapshot | null>(null);
@@ -185,6 +189,49 @@ export function ChatPage() {
   const ready = analysis?.status === 'completed' && !!draft;
   const canDownload = ready && !analysis?.demo && inventory?.status === 'confirmed' && total > 0 && step >= 5 && !!draft.selectedMoveType;
   const condition = moveSnapshot && draft ? nextMoveCondition(moveSnapshot, draft.conditionAnswers ?? []) : null;
+
+  useEffect(() => {
+    if (!move || !ready || step < 6) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const response = offerRequest?.request_id
+          ? await getOfferRequest(move.move_id, move.guest_token, offerRequest.request_id)
+          : (await listOffers(move.move_id, move.guest_token)).request;
+        if (!active) return;
+        setOfferRequest(response);
+        setOfferError('');
+        if (response?.offers.some(offer => offer.status === 'submitted') && step < 7) {
+          setDelayedStep(7);
+          updateDraft(current => ({ ...current, offerRequested: true, step: 7 }));
+        }
+      } catch (cause) {
+        if (active) setOfferError(cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : '업체 제안을 불러오지 못했어요. 다시 시도해주세요.');
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => {
+      if (offerRequest && (offerRequest.status === 'pending' || offerRequest.status === 'partial')) void refresh();
+    }, 2500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [move, ready, step, offerRequest?.request_id, offerRequest?.status, offerRetry]);
+
+  async function onRequestOffers() {
+    if (!move || offerBusy) return;
+    setOfferBusy(true);
+    setOfferError('');
+    const key = `jimssak-offer-request-key-${move.move_id}`;
+    const idempotencyKey = sessionStorage.getItem(key) || crypto.randomUUID();
+    sessionStorage.setItem(key, idempotencyKey);
+    try {
+      const response = await requestOffers(move.move_id, move.guest_token, idempotencyKey);
+      setOfferRequest(response);
+      updateDraft(current => ({ ...current, offerRequested: true, selectedOfferId: null, step: response.offers.some(offer => offer.status === 'submitted') ? 7 : 6 }));
+      sessionStorage.removeItem(key);
+    } catch (cause) {
+      setOfferError(cause instanceof ApiError && cause.status === 409 ? cause.message : cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : '업체 제안을 요청하지 못했어요. 다시 시도해주세요.');
+    } finally { setOfferBusy(false); }
+  }
 
   useEffect(() => {
     if (!move || !ready || step < 4) return;
@@ -238,10 +285,12 @@ export function ChatPage() {
       setContractNotice({ kind: 'unavailable', message: '명세서를 받은 뒤 업체 제안을 선택하면 계약서 초안을 받을 수 있어요.' });
       return;
     }
-    const offer = mockOffers.find(item => item.id === draft.selectedOfferId);
-    if (!offer) { setContractNotice({ kind: 'error', message: '선택한 업체를 찾지 못했어요. 다시 선택해 주세요.' }); return; }
+    const offer = offerRequest?.offers.find(item => item.offer_id === draft.selectedOfferId);
+    if (!offer || offer.status !== 'submitted') { setContractNotice({ kind: 'error', message: '선택한 업체 제안을 다시 확인해주세요.' }); return; }
+    if (offer.stale) { setContractNotice({ kind: 'unavailable', message: '제안 후 이삿짐 목록이나 이사 조건이 바뀌었어요. 업체 제안을 다시 받아주세요.' }); return; }
     try {
-      await downloadContractPdf(move.move_id, move.guest_token, offer);
+      const contract = await createContractDraft(move.move_id, move.guest_token, offer.offer_id);
+      await downloadContractPdf(contract);
       setContractNotice({ kind: 'success' });
     } catch (cause) { setContractNotice({ kind: 'error', message: cause instanceof Error ? cause.message : '계약서 초안을 만들지 못했어요.' }); }
   }
@@ -506,35 +555,38 @@ export function ChatPage() {
         <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
         <h1>이삿짐 명세서를 받았어요</h1>
         <p className="review-chat-intro">이 명세서를 바탕으로 이사업체의 제안을 비교해볼까요?</p>
-        {step === 6 && <Button onClick={() => { setDelayedStep(7); updateDraft(current => ({ ...current, offerRequested: true, step: 7 })); }}>업체 제안 받아보기</Button>}
+        {step === 6 && <Button disabled={offerBusy || (offerRequest !== null && (offerRequest.status === 'pending' || offerRequest.status === 'partial'))} onClick={() => void onRequestOffers()}>{offerBusy ? '요청 중...' : offerRequest && (offerRequest.status === 'pending' || offerRequest.status === 'partial') ? '업체 제안을 기다리고 있어요' : offerRequest ? '업체 제안 다시 요청하기' : '업체 제안 받아보기'}</Button>}
+        {step === 6 && offerRequest && (offerRequest.status === 'expired' || offerRequest.status === 'completed') && !offerRequest.offers.length && <p className="review-local-note" role="status">{offerRequest.error ?? '아직 도착한 업체 제안이 없어요. 다시 요청할 수 있어요.'}</p>}
+        {step >= 6 && offerError && <p className="review-local-note" role="alert">{offerError} <button type="button" onClick={() => { setOfferError(''); setOfferRetry(value => value + 1); }}>다시 확인하기</button></p>}
         {step >= 7 && <div className="review-user-bubble">업체 제안을 받아볼래요.</div>}
         {chatExchange(6)}
       </section>}
-      {step >= 7 && <section className={`review-chat-turn review-offer-turn${delayedStep === 7 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="7">
+      {step >= 7 && offerRequest && <section className={`review-chat-turn review-offer-turn${delayedStep === 7 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="7">
         <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
         <h1>이사업체의 제안이 도착했어요.</h1>
         <p className="review-chat-intro">업체별 견적과 조건을 비교하고,<br />계약서 초안을 발급할 업체를 선택해 주세요.</p>
         <div className="review-offer-card"><strong>업체 목록</strong>
-          <p className="review-local-note" role="status">아래 제안은 기능 확인을 위한 시연용 예시예요. 실제 업체 견적이 아닙니다.</p>
-          {mockOffers.map(offer => <button type="button" key={offer.id} className={`review-offer-option${draft.selectedOfferId === offer.id ? ' selected' : ''}`} aria-pressed={draft.selectedOfferId === offer.id} onClick={() => updateDraft(current => ({ ...current, selectedOfferId: offer.id }))}>
-            <span><strong>{offer.companyName}</strong><b>{Math.round(offer.amountKrw / 10000)}만원</b></span>
-            <small>시연용 제안 · 최종 금액 확정 전</small>
+          {offerRequest.demo && <p className="review-local-note" role="status">아래 제안은 기능 확인을 위한 시연용 예시예요. 실제 업체 견적이 아닙니다.</p>}
+          {offerRequest.offers.map((offer: VendorOffer) => <button type="button" key={offer.offer_id} disabled={offer.status !== 'submitted' || offer.stale} className={`review-offer-option${draft.selectedOfferId === offer.offer_id ? ' selected' : ''}`} aria-pressed={draft.selectedOfferId === offer.offer_id} onClick={() => updateDraft(current => ({ ...current, selectedOfferId: offer.offer_id }))}>
+            <span><strong>{offer.vendor.name}</strong><b>{offer.amount.toLocaleString('ko-KR')}원</b></span>
+            <small>{offer.demo ? '시연용 제안 · ' : ''}{offer.status === 'withdrawn' ? '철회된 제안' : offer.status === 'expired' ? '유효 기한 종료' : offer.stale ? '목록 변경으로 재요청 필요' : offer.amount_type === 'estimate' ? '제안 금액 · 최종 금액 확정 전' : '확정 제안 금액'}</small>
             <span className="review-offer-details">
-              <strong>이사 유형</strong><span>{offer.moveType === 'standard' ? '일반 이사' : offer.moveType === 'semi' ? '반포장 이사' : '포장 이사'}</span>
-              <strong>포함 작업</strong><span>{offer.includedWork}</span>
-              <strong>직접 할 일</strong><span>{offer.customerWork}</span>
-              <strong>추가 확인</strong><span>{offer.extraCheck}</span>
+              <strong>이사 유형</strong><span>{offer.move_type === 'general' ? '일반 이사' : offer.move_type === 'semi_pack' ? '반포장 이사' : '포장 이사'}</span>
+              <strong>포함 작업</strong><span>{offer.included_work.join(' · ') || '확인 필요'}</span>
+              <strong>직접 할 일</strong><span>{offer.customer_work.join(' · ') || '확인 필요'}</span>
+              <strong>추가 확인</strong><span>{offer.extra_checks.join(' · ') || '없음'}</span>
             </span>
           </button>)}
           <p>추후 분쟁에 대비할 수 있도록, 업체와 합의할 내용을 계약서 초안으로 정리해 보세요.</p>
         </div>
-        <Button aria-disabled={!draft.selectedOfferId} onClick={() => void onContractPdf()}>선택한 업체로 계약서 초안 받기</Button>
+        <Button aria-disabled={!offerRequest.offers.some(offer => offer.offer_id === draft.selectedOfferId && offer.status === 'submitted' && !offer.stale)} onClick={() => void onContractPdf()}>선택한 업체로 계약서 초안 받기</Button>
+        {!offerRequest.offers.some(offer => offer.status === 'submitted' && !offer.stale) && <Button variant="secondary" disabled={offerBusy} onClick={() => void onRequestOffers()}>업체 제안 다시 요청하기</Button>}
         <button className="review-text-button" type="button" onClick={openHistoryFromChat}>나의 이사 기록에서 이사 완료하기↗︎</button>
         {chatExchange(7)}
       </section>}
     </div> : <ReviewGate loading={loading} error={error} hasMove={!!move} completed={analysis?.status === 'completed'} onRetry={retry} />}
     <div className="review-chat-bottom">
-      <ChatFooter canDownload={canDownload} onPdf={onPdf} result={step >= 5} onContract={() => void onContractPdf()} contractReady={step >= 7 && !!draft?.selectedOfferId} />
+      <ChatFooter canDownload={canDownload} onPdf={onPdf} result={step >= 5} onContract={() => void onContractPdf()} contractReady={step >= 7 && !!offerRequest?.offers.some(offer => offer.offer_id === draft?.selectedOfferId && offer.status === 'submitted' && !offer.stale)} />
       {chatError && <p className="review-local-note" role="alert">{chatError} {chatError.includes('만료') && <button type="button" onClick={() => navigate(routes.login)}>로그인하기</button>}</p>}
       <form className="review-chat-input" onSubmit={send}>
         <input value={message} maxLength={1000} onChange={event => setMessage(event.target.value)} placeholder="수정할 내용을 알려주세요" aria-label="검토 내용" disabled={!ready || sending || !!draft?.pendingProposal} />
