@@ -3,7 +3,7 @@
 이 문서는 **GPU 서버 계정을 가진 실행 담당자**를 위한 것입니다. 코드 수정, 데이터 찾기, 라벨링은 필요 없습니다.
 아래 순서대로 파일을 올리고, **명령 한 줄**을 실행한 뒤, 생긴 결과 파일 하나를 돌려주시면 됩니다.
 
-> **두 번째 실행(정확도 개선판 `max`)을 부탁받으셨다면 맨 아래 "8. 개선판(max) 실행"만 보시면 됩니다.**
+> **`max` 계열 프로필(max·max3·max4·max5)을 부탁받으셨다면 맨 아래 "8. 프로필별 내용"을 함께 보세요.**
 
 ## 0. 하시는 일 (전부)
 
@@ -18,7 +18,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| **인터넷** | 서버(컨테이너)에서 아래 주소로 HTTPS/HTTP 다운로드가 가능해야 합니다. 계정·API 키·로그인은 **필요 없습니다**.<br>`pypi.org`(파이썬 패키지), `github.com`(YOLO 가중치·데이터), `dl.fbaipublicfiles.com`(LVIS 주석), `images.cocodataset.org`(COCO 이미지), `amazon-berkeley-objects.s3.amazonaws.com`(ABO), `amazon-visual-anomaly.s3.us-west-2.amazonaws.com`(VisA), `huggingface.co`(DINOv2), `download.pytorch.org`(WideResNet) |
+| **인터넷** | 서버(컨테이너)에서 아래 주소로 HTTPS/HTTP 다운로드가 가능해야 합니다. 계정·API 키·로그인은 **필요 없습니다**.<br>`pypi.org`(파이썬 패키지), `github.com`(YOLO 가중치·데이터), `dl.fbaipublicfiles.com`(LVIS 주석), `images.cocodataset.org`(COCO 이미지), `amazon-berkeley-objects.s3.amazonaws.com`(ABO), `amazon-visual-anomaly.s3.us-west-2.amazonaws.com`(VisA), `huggingface.co`(DINOv2), `download.pytorch.org`(WideResNet). max 실행은 추가로 `zenodo.org`, `us.aws.cdn.hf.co`(8절) |
 | **라이선스** | 동의 클릭 절차는 없습니다. 공개 데이터 중 일부 이미지(COCO/Flickr)는 이미지마다 비상업 조건(CC BY-NC 등)이 붙어 있고, YOLO는 AGPL-3.0입니다. **연구·교육(공개SW프로젝트) 목적 사용**을 전제로 하며, 이 판단은 프로젝트 담당자(코드 작성자) 책임입니다. 상세: 결과 압축 안 `datasets/licenses.csv` |
 | **디스크** | standard: 여유 공간 **40GiB 이상** 권장(실사용 추정 약 10~15GiB, 아래 표). 쿼터에 데이터·캐시가 포함됩니다 |
 | **GPU** | 1장으로 동작합니다. 컨테이너에 GPU가 2장 보이면 탐지 모델 학습을 자동으로 2장(DDP)에 나눠 씁니다. GPU가 하나도 안 보이면 **CPU로 바꾸지 않고 멈춥니다** |
@@ -115,38 +115,29 @@ Hugging Face·PyTorch 캐시는 `~/workspace/.cache/` 아래에 있습니다.
 디스크 추정 근거: 다운로드 파일 크기(실측: LVIS 주석 0.41GB, VisA 1.93GB, HomeObjects 0.41GB, crack-seg 0.10GB, ABO 0.09GB)와
 COCO 이미지 평균 약 160KB × 이미지 수, 압축 해제·학습 결과 포함. 실행 시간은 서버 미측정(smoke 후 자동 추정치 확인).
 
-## 8. 개선판(max) 실행 — 두 번째 실행
+## 8. 프로필별 내용 (max 계열)
 
-첫 실행(standard)은 끝났습니다(감사합니다). 이번에는 정확도를 높인 `max` 설정으로 한 번 더 부탁드립니다.
+실행은 모두 같은 한 줄입니다: `bash scripts/run_all.sh --profile <프로필>` (중간에 멈추면 끝에 `--resume latest`).
+결과는 `outputs/jimssak_results_<프로필>_<시각>.tar.gz`로 전달해 주세요. 실행 시간은 서버·데이터 재사용 여부에 따라 다르므로
+로그의 `학습 시간 추정` 줄과 `stage_status.csv`를 봅니다.
 
-**바뀐 점(담당자분이 하실 일은 같습니다)**: 학습 데이터가 몇 배로 늘고, 더 큰 모델을 학습하며, **GPU 2장**을 함께 씁니다.
+| 프로필 | 학습·평가 내용 | 탐지 모델 | 재사용 |
+|---|---|---|---|
+| `max` | COCO+LVIS 병합 라벨(24종), 학습 데이터 전체, 합성 천 가림 학습·테스트, 목재 손상(도장 목재·원목), 상용 LLM 비교 준비 | n·s·m-seg | 없음 |
+| `max3` | 실제 물체 가림막(LVIS 학습 사진에서 오린 천 종류) 붙이기, 드문 품목 반복(RFS), 재식별 가림 증강·같은 종류 배치, 정상 가구 손상 오경보 측정, 이전 가중치 같은 시험 재채점 | s·m-seg | `max` 전처리 |
+| `max4` | LVIS 라벨 누락 보정(확인된 품목만 '없음'으로 학습), Open Images V7 윤곽으로 약한 7품목 보충, Open Images 재현율 시험 | s·m-seg | `max3` 전처리 |
+| `max5` | 재식별 미세 조정(DINOv2 마지막 블록 + 헤드), 문(door) 품목(목록 제외 구조물), 직접 라벨한 방 사진, 문 시험, 손상 학습 생략 | m-seg | `max4` 전처리 |
 
 | 항목 | 내용 |
 |---|---|
-| GPU | **두 장 모두 보이는 환경**이면 자동으로 2장을 나눠 씁니다. 한 장만 보이면 한 장으로 돌고 더 오래 걸립니다. 두 장을 함께 쓰는 환경을 만드는 방법은 서버 사용 가이드(`/usr/local/share/pilab/AI_GUIDE.md`)를 따라 주세요. 연구실 규칙상 GPU 두 장을 오래 쓰게 되니 `lab-status`로 비어 있는지 확인하고 필요하면 관리자와 시간을 조율해 주세요 |
-| 시간(추정) | 약 10~14시간 (첫 실행의 실측 속도로 계산한 추정치. 실제 값은 로그의 `학습 시간 추정` 줄) |
-| 디스크 | 여유 **80GiB 이상** (COCO 이미지 묶음 19.3GB를 한 번에 받아 필요한 사진만 꺼냅니다) |
-| 추가 다운로드 주소 | 첫 실행과 같습니다(`images.cocodataset.org`에서 큰 zip 파일을 받음) |
+| GPU | 두 장이 보이면 자동으로 2장을 함께 씁니다(DDP). 한 장만 보이면 한 장으로 돌고 더 오래 걸립니다. `lab-status`로 비어 있는지 확인해 주세요 |
+| 디스크 | `max`는 여유 90GiB 이상(COCO 이미지 19.3GB, 목재 결함 약 2.3GB 등). 이후 프로필은 이전 전처리를 링크로 재사용해 추가 10~30GiB |
+| 추가 다운로드 | `zenodo.org`, `huggingface.co`(목재 결함), Open Images 공개 저장소(`storage.googleapis.com`, `open-images-dataset.s3.amazonaws.com`). 로그인·키 불필요 |
+| 재사용 | 이전 프로필을 실행한 폴더에 코드만 덮어쓰면, 프로필의 `reuse.from` 폴더(전처리 결과)를 링크로 다시 씁니다. 로그에 `[재사용] … ← …` 줄이 나오면 재사용 중, `재사용 폴더 없음 → 새로 만듦`이면 새로 만듭니다 |
 
-**순서**
-1. [내 PC] 새로 받은 `jimssak_project.tar.gz`를 서버에 올립니다(첫 실행 때와 같은 명령).
-2. [서버 창] 같은 자리에 압축을 풉니다. 코드 파일만 새것으로 바뀌고, 이미 받은 데이터·가상환경(`data/`, `.venv/`)은 그대로 재사용됩니다.
-   ```bash
-   cd ~/workspace && tar -xzf jimssak_project.tar.gz
-   lab-status
-   lab-env list
-   ```
-3. [서버 창] 실행 (환경 이름은 실제 사용하는 것으로):
-   ```bash
-   lab-env run jimssak "cd /workspace/jimssak && bash scripts/run_all.sh --profile max"
-   ```
-   smoke 점검(수 분)이 먼저 돌고, 통과하면 max 본 실행이 이어집니다.
-4. 끝나면 `~/workspace/jimssak/outputs/jimssak_results_max_<시각>.tar.gz`를 전달해 주세요
-   (`jimssak_results_smoke_…`도 함께 주시면 좋습니다).
-
-중간에 멈추면 같은 명령 끝에 `--resume latest`를 붙여 이어서 실행합니다:
-```bash
-lab-env run jimssak "cd /workspace/jimssak && bash scripts/run_all.sh --profile max --resume latest"
-```
-오류가 나면 고치지 마시고 `~/workspace/jimssak/logs/`의 가장 최근 `run_all_max_….log`와
-`outputs/` 가장 최근 폴더의 `stage_status.csv`를 보내 주세요.
+## 9. AI 분석기 배포 묶음(윈도우 GPU PC)
+- 백엔드는 따로 배포되고, AI 분석기는 별도 윈도우 GPU PC에서 `python -m ai.service.worker`로 백엔드에 작업을 물어 가져온다(포트 개방 불필요).
+- 만들기(개발 PC): `python make_worker_package.py --depth-dir <depth-anything-v2-metric-indoor-small Release 폴더> --lock deploy/windows_worker/requirements-lock.txt`
+  → `dist/jimssak_ai_worker_<날짜>/` + `.zip`. 받는 사람은 압축 안 `README_KO.txt` 순서대로 `setup.bat` → `worker.env`에 키 → `selftest.bat` → `start.bat --once` → `start.bat`/`register_autostart.bat`.
+- 기본으로 넣는 모델: `models/trained/max4_20261128`의 세그멘테이션 m + 재식별 헤드, 재등장 연결 기준 0.85(`--weights-dir`·`--seg`·`--reid`로 바꿀 수 있음).
+- 규칙과 변경점: `docs/ai2_integration.md`

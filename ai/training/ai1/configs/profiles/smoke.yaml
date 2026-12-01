@@ -24,6 +24,52 @@ lvis:
 
 seg_models:
   - {name: yolo11n-seg, epochs: 2, batch: 8, imgsz: 320}
+  - {name: yolo11n-seg, epochs: 2, batch: 8, imgsz: 320, occlusion: true, fed_unverified_weight: 0.25}   # 천 가림 + max4 모델별 가중치 경로 점검
+
+# max4 경로 점검: 라벨 누락 보정 + Open Images 윤곽 보충(마스크 zip 'f' 한 개, 품목당 3장) + Open Images 시험
+fed_loss:
+  enabled: true
+  unverified_weight: 0.0
+openimages:
+  enabled: true
+  seed: 0
+  class_map:
+    sofa: [/m/02crq1, /m/03m3pdh, /m/026qbn5, /m/0703r8]
+    drawer_chest: [/m/05kyg_]
+    cabinet: [/m/047j0r]
+    microwave: [/m/0fx9l]
+    oven: [/m/029bxz]
+    suitcase: [/m/01s55n]
+    box: [/m/025dyy]
+  min_pred_iou: 0.6
+  max_images_per_class: 3
+  zip_suffixes: [f]
+  test: true
+  test_max_images_per_class: 3
+  download_workers: 8
+
+occlusion:                    # 합성 천 가림: 학습 사진 일부에 가린 사본 추가 + 테스트 전체를 가린 '가림 테스트'
+  enabled: true
+  train_fraction: 0.5
+  seed: 0
+  real_occluders:             # max3 경로 점검: 실제 물체 가림막 + 실제 물체 가림 테스트
+    enabled: true
+    train_prob: 0.5
+    real_test: true
+    max_items: 200
+    per_category_cap: 40
+    min_side: 32
+  rfs: {threshold: 0.3, max_repeat: 3}   # max3 경로 점검: 드문 품목 반복 (작은 데이터라 기준을 높게)
+
+# max3 경로 점검: 이전 실행 전처리 재사용(없으면 새로 만듦), max 가중치 다시 채점(없으면 생략)
+reuse_datasets:
+  from: data/datasets/smoke_7ffa286e
+  components: [lvis_seg, crackseg, abo, wood_damage]
+compare_previous:
+  label: max3
+  detection:
+    B1prev3_yolo11m-seg_occ: models/trained/max3_20261127/B1_yolo11m-seg_occ_best.pt
+  wood: models/trained/max3_20261127/B4_wood_damage_det_best.pt
 train_common:
   patience: 5
   optimizer: auto
@@ -51,12 +97,34 @@ reid:
   margin: 0.2
   patience: 2
   download_workers: 8
+  augment: {min_scale: 0.4, occlude_prob: 0.3}   # max3 경로 점검
+  same_type_batch_prob: 0.5
+  finetune:                   # max5 경로 점검: 백본 마지막 블록 미세 조정 (CPU라 작업자 0)
+    enabled: true
+    unfreeze_blocks: 1
+    backbone_lr: 0.00001
+    head_lr: 0.001
+    epochs: 1
+    batch_items: 4
+    imgs_per_item: 2
+    same_type_batch_prob: 0.8
+    patience: 2
+    workers: 0
+    amp: true
+
+# max5 경로 점검: 문(HomeObjects 상자 근사) + 직접 라벨 + 문 시험
+x5:
+  enabled: true
+  door: true
+  own_labels:
+    - {coco: data/own_labels/photoreal360/coco.json, images: data/own_labels/photoreal360/images, repeat: 1, prefix: own_photoreal360_}
 
 tracking_bench:
   n_val_sequences: 3
   n_test_sequences: 4
   frames_per_sequence: 60
   out_size: [480, 288]
+  thr_grid_min: 0.3
 
 matching_bench:
   n_val_scenarios: 15
@@ -66,10 +134,28 @@ matching_bench:
   unexpected_per_scenario: [0, 1]
 
 damage:
+  skip: true                  # max5 경로 점검: 손상 학습 생략 경로 (기존 경로는 max4까지 smoke로 점검함)
+  skip_reason: "smoke 점검 — 손상 학습 생략 경로"
   crack_model: {name: yolo11n-seg, epochs: 2, batch: 8, imgsz: 320, max_train_images: 120}
   visa_categories: []          # 1.9GB → smoke 생략. 이상 탐지 코드는 ABO 합성 손상으로만 점검
   patchcore: {backbone: wide_resnet50_2, coreset_ratio: 0.05, imgsz: 224, max_train_images: 30}
   change_bench: {n_val_pairs: 20, n_test_pairs: 30}
+  wood_defect:                 # 목재 표면 손상(구멍·기포·균열·긁힘) 박스 탐지
+    enabled: true
+    coated: true               # Zenodo 도장 목재 18MB
+    vsb_shards: 1              # 원목 판재 parquet 1개(420MB)만
+    vsb_max_images: 300        # 점검용으로 앞 300장만 조각내기
+    vsb_negative_keep_prob: 0.05
+    split: [0.7, 0.15, 0.15]
+    abo_negatives: {train: 20, val: 5, test: 10}   # max3 경로 점검: 정상 가구 사진
+    model: {name: yolo11n, epochs: 2, batch: 8, imgsz: 320}
+
+llm_compare:                   # 상용 LLM API 비교 — ANTHROPIC_API_KEY가 있을 때만 호출(없으면 '미측정')
+  n_images: 5
+  seed: 0
+  price_source: "Anthropic Claude API 모델 문서 기준(2026-11 확인). 실행 전 공식 가격표로 재확인"
+  models:
+    - {id: claude-haiku-5-5, effort: low, fallbacks: false, max_tokens: 4000, price_per_mtok: {input: 0.10, output: 0.50}}
 
 video:
   vid_stride: 1

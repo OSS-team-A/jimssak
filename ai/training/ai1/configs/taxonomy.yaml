@@ -39,6 +39,9 @@ categories:
   - {code: box,             ko: 상자,         coco: null,         lvis: [box, carton],  note: "이사 박스 전용 클래스가 아니라 일반 상자·골판지 상자"}
   - {code: bicycle,         ko: 자전거,       coco: bicycle,      lvis: [bicycle]}
   - {code: piano,           ko: 피아노,       coco: null,         lvis: [piano]}
+  # max5(2026-11-30): 이사 목록에 넣지 않는 구조물. 문을 냉장고·옷장·거울로 잘못 보는 문제를 줄이려고 배운다.
+  # LVIS에 문 품목이 없어(doorknob만) HomeObjects-3K 문 상자와 직접 라벨로 학습한다(item: false → 목록에서 제외).
+  - {code: door,            ko: 문,           coco: null,         lvis: [],                                       homeobj: [door], item: false, note: "구조물 — 목록 제외. 학습 윤곽은 상자 모양 근사(HomeObjects)와 직접 라벨"}
   - {code: other,           ko: 기타,         coco: null,         lvis: []}
 
 # 요청 후보였지만 공개 데이터에서 근거를 찾지 못했거나 다른 개념이라 제외한 것 (보고서에 그대로 기록)

@@ -1,5 +1,6 @@
 # 가상환경·캐시
 .venv/
+.venv_labelme/
 __pycache__/
 *.pyc
 .cache/

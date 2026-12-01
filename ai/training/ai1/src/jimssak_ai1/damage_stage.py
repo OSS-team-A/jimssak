@@ -92,6 +92,92 @@ def patchcore_eval(fx, train_imgs, calib_imgs, test_imgs, test_labels, test_mask
     }
 
 
+def wood_damage(c, m_crack: dict, od) -> dict:
+    """목재 손상 탐지기 학습 + 출처별 테스트 평가. 비교: 균열 모델(도로·벽, 교차 도메인)."""
+    from .common import load_yaml, read_json
+    from .detection.evaluate import evaluate_model
+    from .detection.train_yolo import train_yolo
+    from .taxonomy import Taxonomy
+
+    wd = c.p["damage"]["wood_defect"]
+    m = wd["model"]
+    ds_name = "wood_damage_abo" if wd.get("abo_negatives") else "wood_damage"
+    data_yaml = c.ds / ds_name / "data.yaml"
+    c.monitor.stage = "train_wood_damage"
+    tr = train_yolo(
+        weights=str(c.pre / f"{m['name']}.pt"),
+        data_yaml=data_yaml,
+        project=c.run / "models" / "yolo",
+        name=f"wood_{m['name']}",
+        epochs=m["epochs"],
+        batch=m["batch"],
+        imgsz=m["imgsz"],
+        device=c.ydev,
+        common=c.p["train_common"],
+    )
+    c.set("wood_damage", tr)
+    names = list(load_yaml(data_yaml)["names"].values())
+    tax = Taxonomy(categories=[{"code": n, "coco": None} for n in names])
+    out = {"classes": names, "data": read_json(c.ds / "wood_damage" / "dataset_stats.json")}
+    if ds_name != "wood_damage":
+        out["data_abo_negatives"] = read_json(c.ds / ds_name / "dataset_stats.json")
+    models = [
+        ("B4_wood_damage_det", tr["best_pt"]),
+        ("B4_crack_seg_crossdomain", m_crack["best_pt"]),
+    ]
+    prev = (c.p.get("compare_previous") or {}).get("wood")
+    if prev:
+        pp = c.root / prev
+        if pp.is_file():
+            models.append(("B4prev_wood_damage_det", str(pp)))
+        else:
+            out["previous_model_note"] = f"이전 모델 가중치 없음 → 비교 생략: {prev}"
+    for split in [
+        k for k in ("test_coated", "test_vsb", "test_abo_normal") if k in load_yaml(data_yaml)
+    ]:
+        ev = {}
+        for label, w in models:
+            s = evaluate_model(
+                model_path=w,
+                data_yaml=data_yaml,
+                split=split,
+                tax=tax,
+                device=c.device,
+                out_dir=od / f"wood_{split}" / label,
+                label=label,
+                imgsz=m["imgsz"],
+                with_masks=False,
+            )
+            ev[label] = {
+                "box_mAP50": s["all_gt_classes"]["box_mAP50"],
+                "box_mAP50_95": s["all_gt_classes"]["box_mAP50_95"],
+                **s["micro_at_operating_point"],
+                "image_level": s["image_level"],
+                "image_false_alarm_rate": (
+                    round(
+                        s["image_level"]["FP"] / (s["image_level"]["FP"] + s["image_level"]["TN"]),
+                        4,
+                    )
+                    if (s["image_level"].get("FP", 0) + s["image_level"].get("TN", 0)) > 0
+                    else None
+                ),
+                "n_images": s["n_images"],
+                "per_class_csv": str(od / f"wood_{split}" / label / "per_class.csv"),
+            }
+        out[split] = ev
+    out["note"] = (
+        "B4_crack_seg_crossdomain은 도로·벽 균열 모델이라 crack 클래스만 낼 수 있음(다른 클래스는 "
+        "미지원). "
+        "테스트는 출처별로 따로 계산(도장 목재 패널 / 원목 판재). 실제 방 영상 속 가구 손상은 "
+        "정답이 없어 미측정. "
+        "test_abo_normal = ABO 정상 가구 상품 사진(손상 없음 가정) — image_false_alarm_rate = "
+        "손상이 없는 사진을 "
+        "'손상 있음'으로 판정한 비율"
+    )
+    write_json(od / "wood_damage_eval.json", out)
+    return out
+
+
 def run_damage(c) -> dict:
     from .damage.change import FeatureDiff, align, color_normalize, decide, pixel_diff_map
     from .damage.patchcore import FeatureExtractor
@@ -148,6 +234,10 @@ def run_damage(c) -> dict:
     res["real_data"]["crack_segmentation"]["note"] = (
         "COCO 사전학습 모델에는 crack 클래스가 없어 학습 전 재현율 0 (미지원)"
     )
+    # ---------- (a2) 목재 표면 손상 탐지 (도장 목재 + 원목 판재, 박스) ----------
+    wd = c.p["damage"].get("wood_defect") or {}
+    if wd.get("enabled"):
+        res["real_data"]["wood_damage_detection"] = wood_damage(c, m_crack=tr, od=od)
     # ---------- (b) PatchCore ----------
     pcfg = c.p["damage"]["patchcore"]
     fx = FeatureExtractor(c.device, pcfg["imgsz"])
@@ -380,5 +470,10 @@ def run_damage(c) -> dict:
     write_json(od / "b4_eval.json", res)
     return {
         "crack_test": res["real_data"]["crack_segmentation"],
+        "wood_damage": {
+            k: {kk: vv.get("box_mAP50") for kk, vv in v.items()}
+            for k, v in (res["real_data"].get("wood_damage_detection") or {}).items()
+            if k.startswith("test_")
+        },
         "change_f1": {k: v["new_damage_f1"] for k, v in ch.items()},
     }

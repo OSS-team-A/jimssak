@@ -74,12 +74,54 @@ visa:
   label_format: 이미지 + 이상 영역 마스크, split_csv/1cls.csv
   domain_gap: "PCB·캡슐·양초·과자 등 산업 부품. 가구 손상과 동일하지 않음 — 이상 탐지 알고리즘 검증용"
 
+wood_coated:
+  name: Water-Based Coated Wood Products surface defects (Zenodo 15679291)
+  role: 가구용 도장 목재 표면 손상(구멍·기포·균열·긁힘) 탐지 학습·평가 (박스)
+  homepage: https://zenodo.org/records/15679291
+  files:
+    original: {url: https://zenodo.org/api/records/15679291/files/OriginalDataset.zip/content, bytes: 19217292, md5: df663cbf553a63e3ec5b372bc6ca3d3c}
+  images_total: 336   # zip 안 Images/ 336장, Labels/ 336개 (2026-11-26 직접 확인)
+  license: "CC BY 4.0 (Zenodo 레코드 메타데이터 license id cc-by-4.0, 2026-11-26 API로 확인)"
+  license_source: https://zenodo.org/api/records/15679291
+  label_format: "YOLO detection (classes.txt: hole, blister, crack, scratch)"
+  domain_gap: "수성 도장 목재 패널 600×600 클로즈업. 완성 가구를 방에서 찍은 영상과 거리·조명이 다름"
+  notes: "같은 레코드의 증강 zip 8개(밝기·방향·노이즈)는 원본 사진에서 만든 사본이라 섞으면 테스트 누수 → 사용 안 함"
+
+wood_vsb:
+  name: VSB wood surface defects (Kodytek et al. 2022, Hugging Face 미러 iluvvatar/wood_surface_defects)
+  role: 원목 판재 균열·옹이 빠짐(구멍) 탐지 학습·평가 (박스)
+  homepage: https://huggingface.co/datasets/iluvvatar/wood_surface_defects
+  files:
+    shard0: {url: https://huggingface.co/datasets/iluvvatar/wood_surface_defects/resolve/main/data/train-00000-of-00005-aee708e5dcec3620.parquet, bytes: 440876516, sha256: 86cbe0491221abae6c972fe4c13c38d5426ca37f5461ceb70fbe7cde6ba045b0}
+    shard1: {url: https://huggingface.co/datasets/iluvvatar/wood_surface_defects/resolve/main/data/train-00001-of-00005-2be8dd5a78dccedb.parquet, bytes: 440222873, sha256: 1f719cb9a6630740b2e7c39201c6d3246bf80d808ad65177ab7746207712bbc8}
+    shard2: {url: https://huggingface.co/datasets/iluvvatar/wood_surface_defects/resolve/main/data/train-00002-of-00005-81cab1be3ef4b976.parquet, bytes: 441034105, sha256: 05596ccf1b21dfeb8ae27f94c33daf24fd8b06d38c3f3f922e8eade42fc86262}
+    shard3: {url: https://huggingface.co/datasets/iluvvatar/wood_surface_defects/resolve/main/data/train-00003-of-00005-46f348d8df59f63c.parquet, bytes: 441133213, sha256: 4de43863fee0d3d78e9dcad7ffad73adb5c26bde31971815f71d96e8c812b600}
+    shard4: {url: https://huggingface.co/datasets/iluvvatar/wood_surface_defects/resolve/main/data/train-00004-of-00005-cfde1ad8fb3dd17a.parquet, bytes: 439651970, sha256: b8ec59b1eb6d0f56006d2e95ceb186316615b493e0f2d8e4638919af40d82802}
+  images_total: 20276   # 데이터 카드 기준. shard0은 4056장(직접 확인)
+  license: "CC BY 4.0 (Hugging Face 데이터 카드 license 필드 cc-by-4.0, 2026-11-26 API로 확인)"
+  license_source: https://huggingface.co/api/datasets/iluvvatar/wood_surface_defects
+  label_format: "parquet: image(JPEG bytes 2800×1024), objects[{bb: YOLO cx,cy,w,h 정규화, label}] — 박스 좌표 해석은 그림으로 확인함"
+  domain_gap: "제재소 원목 판재 라인스캔. 옹이·송진 등 나무 고유 무늬가 많고 도장·조립된 가구와 다름"
+  notes: "shard0 실측 이미지 수(4056장 기준): Crack 313장, Knot_missing 95장, knot_with_crack 349장"
+
+openimages_v7:
+  name: Open Images V7 (instance segmentation)
+  used_if: openimages        # 프로필에 openimages.enabled가 있을 때만 라이선스 표에 넣는다
+  role: "max4: 약한 품목(소파·서랍장·서류함·전자레인지·오븐·캐리어·상자) 학습 윤곽 보충(train) + 재현율 중심 윤곽 시험(validation)"
+  homepage: https://storage.googleapis.com/openimages/web/download_v7.html
+  files: "v5/{train,validation}-annotations-object-segmentation.csv, v5/{split}-masks/{split}-masks-{0-9a-f}.zip, 2018_04/... -with-rotation.csv, 사진은 open-images-dataset 공개 버킷 {split}/{ImageID}.jpg (datasources/openimages_seg.py)"
+  license: "주석 CC BY 4.0 (Google LLC), 사진 CC BY 2.0으로 표기 — 사진별 라이선스 보증 없음, 작가·출처는 openimages_*_manifest.csv"
+  license_source: https://storage.googleapis.com/openimages/web/factsfigures_v7.html
+  label_format: "마스크 PNG(인스턴스별) + CSV(MaskPath, ImageID, LabelName, BoxID, PredictedIoU, Clicks) → 다각형으로 변환"
+  label_quality: "train 마스크: 작업자가 분할 신경망 출력을 클릭으로 수정한 대화형 분할(공식 mIoU 84%) / validation: 수작업 칠하기(공식 90%). 사진의 모든 물체에 마스크가 있지 않음"
+  domain_gap: "Flickr 일반 사진. 실내 가구 외 장면·물체가 많고, 'Box'에는 골판지 인형 같은 사례도 포함"
+
 excluded:
   - {name: MVTec AD, reason: "다운로드 페이지가 신청 양식(이름·이메일) 뒤에 있어 자동 다운로드 불가, 라이선스 CC BY-NC-SA 4.0 (비상업). VisA로 대체"}
   - {name: Objects365, reason: "박스 라벨만 있고 전체 용량이 매우 큼(Ultralytics 설정 기준 수백 GB). 마스크 학습 불가, 서버 쿼터·시간 대비 비효율"}
-  - {name: Open Images V7, reason: "세그멘테이션 마스크 zip이 대용량 묶음 단위로 제공되어 일부 클래스만 받기 어렵고 fiftyone 추가 의존. full 프로필 확장 후보로만 남김"}
+  - {name: Open Images V7, skip_if_enabled: openimages, reason: "세그멘테이션 마스크 zip이 대용량 묶음 단위로 제공되어 일부 클래스만 받기 어렵고 fiftyone 추가 의존. full 프로필 확장 후보로만 남김 (max4 max4부터는 공식 CSV·zip을 직접 받아 사용 → 이 행을 넣지 않음)"}
   - {name: ADE20K, reason: "Ultralytics 설정은 의미 분할(semantic)용이며 다운로드 안내가 수동(manual). 인스턴스 학습에 바로 쓰기 어려움"}
-  - {name: COCO 원본 주석, reason: "LVIS가 같은 이미지에 더 많은 가구 카테고리 마스크를 제공 → LVIS로 대체 (COCO 사전학습 가중치는 B0로 사용)"}
+  - {name: COCO 원본 주석, skip_if_coco_annotations: true, reason: "LVIS가 같은 이미지에 더 많은 가구 카테고리 마스크를 제공 → LVIS로 대체 (COCO 사전학습 가중치는 B0로 사용). max·max3처럼 lvis.use_coco_annotations: true인 프로필은 공통 클래스에 COCO 원본 주석을 쓰므로 이 '제외' 행을 보고서에 넣지 않는다"}
   - {name: 가구 파손 데이터셋(Roboflow Universe 등), reason: "API 키(계정) 필요 → 무인 자동화 불가. 실제 가구 손상 성능은 미측정으로 보고"}
   - {name: CO3D / TAO (다중 시점·추적), reason: "수 TB 규모 또는 하위 데이터별 별도 동의 필요 → 합성 추적 벤치마크와 ABO 재식별로 대체"}
 

@@ -1,4 +1,4 @@
-# standard: 공개SW프로젝트 발표용 기본 실험 (GPU 1장 기준 추정 6~10시간, 아래 '추정'은 미측정)
+# standard: 공개SW프로젝트 발표용 기본 실험
 profile: standard
 description: 발표용 실험 — 이사 물품 세그멘테이션(n,s), 실내 탐지(s), 재식별, 전후 매칭, 균열 세그멘테이션, PatchCore
 

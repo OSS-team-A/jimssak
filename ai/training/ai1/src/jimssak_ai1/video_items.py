@@ -3,6 +3,15 @@
 실제 치수·부피 측정 기능은 없으므로 dimensions_cm=null, box_fit='unknown'(판단 보류).
 이사 후 영상이 없으면 missing_status='not_evaluated', 전후 비교가 없으면
 damage_status='not_comparable'.
+
+규칙 (실제 영상 비교 후 추가)
+- 재등장 연결 임계값 하한 RELINK_MIN_THRESHOLD=0.85. 학습 단계가 고른 0.30은 합성 영상에서
+  0.30~0.75가 모두 같은 점수라 동률 중 가장 낮은 값이 뽑힌 것이고, 실제 영상에서는 다른 물건
+  (책상 의자↔바 의자 0.84, 스탠드↔인터폰 0.80)까지 합쳤다. 맞게 합친 쌍은 0.89 이상이었다.
+  0.85는 실제 영상 1개로 정한 임시값이다 — 다른 영상으로 다시 확인해야 한다.
+- TV와 모니터는 이사에서 같은 물건(화면)으로 다룬다: 재등장 연결 때 같은 품목으로 비교하고,
+  목록 한국어 이름을 'TV·모니터'로 통일한다(class_name은 모델 품목 그대로 둔다).
+- 붙박이 묶음(builtin.py)에 든 물품은 이사 목록(items)에서 빼서 excluded_builtin으로 옮긴다.
 """
 
 from __future__ import annotations
@@ -18,6 +27,17 @@ from .pipeline import ITEM_FIELDS
 from .tracking.bench import group_tracks
 
 SCHEMA_VERSION = "jimssak.item.v1"
+RELINK_MIN_THRESHOLD = 0.85
+RELINK_CLASS = {"television": "screen", "monitor": "screen"}
+DISPLAY_KO = {"television": "TV·모니터", "monitor": "TV·모니터"}
+
+
+def effective_relink_threshold(
+    selected: float | None, floor: float | None = None
+) -> float:
+    """학습 단계가 고른 값과 하한 중 큰 값. selected가 없으면 하한."""
+    floor = RELINK_MIN_THRESHOLD if floor is None else float(floor)
+    return max(float(selected), floor) if selected is not None else floor
 
 
 def track_crops_from_run(run_dir: Path, pid: str) -> list[np.ndarray]:
@@ -39,12 +59,14 @@ def embed_tracks(run_dir: Path, embedder) -> dict[str, np.ndarray]:
     return E
 
 
-def embedding_relink(run_dir: Path, E: dict, thr: float, out_dir: Path, method: str) -> list[dict]:
+def embedding_relink(
+    run_dir: Path, E: dict, thr: float, out_dir: Path, method: str
+) -> list[dict]:
     items = read_csv(run_dir / "items.csv")
     feats = np.load(run_dir / "track_features.npz")
     tracks = {
         r["pred_item_id"]: {
-            "class": r["category"],
+            "class": RELINK_CLASS.get(r["category"], r["category"]),
             "frames": feats[f"{r['pred_item_id']}__frames"].tolist(),
             "row": r,
         }
@@ -63,7 +85,8 @@ def embedding_relink(run_dir: Path, E: dict, thr: float, out_dir: Path, method: 
         groups[g].append(t)
     out, gi = [], 0
     for g, ts in sorted(
-        groups.items(), key=lambda kv: min(float(tracks[t]["row"]["first_time_sec"]) for t in kv[1])
+        groups.items(),
+        key=lambda kv: min(float(tracks[t]["row"]["first_time_sec"]) for t in kv[1]),
     ):
         rows = [
             tracks[t]["row"]
@@ -85,11 +108,15 @@ def embedding_relink(run_dir: Path, E: dict, thr: float, out_dir: Path, method: 
                 else "needs_review",
                 "n_frames": sum(nf),
                 "mean_conf": round(
-                    sum(float(r["mean_conf"]) * n for r, n in zip(rows, nf)) / max(1, sum(nf)), 4
+                    sum(float(r["mean_conf"]) * n for r, n in zip(rows, nf))
+                    / max(1, sum(nf)),
+                    4,
                 ),
                 "first_time_sec": min(float(r["first_time_sec"]) for r in rows),
                 "last_time_sec": max(float(r["last_time_sec"]) for r in rows),
-                "rep_images": ";".join(r["rep_images"] for r in rows if r["rep_images"]),
+                "rep_images": ";".join(
+                    r["rep_images"] for r in rows if r["rep_images"]
+                ),
                 "track_ids": ";".join(r["track_ids"] for r in rows),
                 "track_n_frames": ";".join(map(str, nf)),
                 "note": (
@@ -144,11 +171,55 @@ def build_item_json(
     out_path: Path,
     damage: dict | None = None,
     rel_base: str = "",
+    builtin: dict | None = None,
+    supplement: dict | None = None,
+    supplement_rel: str = "supplement",
 ) -> dict:
     """rel_base: 결과 폴더 기준 영상 실행 폴더 경로(예: 'video/B1/B1') — 이미지 경로를 결과 압축
     안에서 열 수 있게.
+    supplement: supplement.build_supplement 결과. 보충 후보는 우리 모델 후보 뒤에 붙고
+    source='yoloe_supplement'. supplement_rel: 보충 결과 폴더(대표 사진 경로 앞에 붙음).
     """
-    rows = [r for r in read_csv(items_csv) if r["status"] in ("confirmed", "needs_review")]
+    rows = [
+        r for r in read_csv(items_csv) if r["status"] in ("confirmed", "needs_review")
+    ]
+    unit_of = (builtin or {}).get("item_to_unit", {})
+    excluded = [
+        {
+            "source_item_id": r["pred_item_id"],
+            "builtin_unit_id": unit_of[r["pred_item_id"]],
+            "class_name": r["category"],
+            "status": r["status"],
+            "confidence": float(r["mean_conf"]),
+            "first_seen_timestamp": float(r["first_time_sec"]),
+            "last_seen_timestamp": float(r["last_time_sec"]),
+            "representative_image": (f"{rel_base}/" if rel_base else "")
+            + (r["rep_images"].split(";") or [""])[0],
+            "linked_tracking_ids": [int(x) for x in r["track_ids"].split(";") if x],
+            "reason": "같은 종류 수납 가구가 여러 개 맞닿아 늘어선 장면이 이어짐(붙박이 의심)",
+        }
+        for r in rows
+        if r["pred_item_id"] in unit_of
+    ]
+    rows = [r for r in rows if r["pred_item_id"] not in unit_of]
+    # 구조물(문 등, taxonomy item: false)은 옮길 물건이 아니므로 목록에서 빼서 따로 적는다(max5).
+    from .taxonomy import load_taxonomy
+
+    non_item = load_taxonomy().non_item_codes
+    structure = [
+        {
+            "source_item_id": r["pred_item_id"],
+            "class_name": r["category"],
+            "status": r["status"],
+            "confidence": float(r["mean_conf"]),
+            "first_seen_timestamp": float(r["first_time_sec"]),
+            "last_seen_timestamp": float(r["last_time_sec"]),
+            "reason": "구조물(이사 목록 제외 품목)",
+        }
+        for r in rows
+        if r["category"] in non_item
+    ]
+    rows = [r for r in rows if r["category"] not in non_item]
     reps = _rep_detection(run_dir, rows)
     items = []
     for k, r in enumerate(rows, 1):
@@ -168,7 +239,8 @@ def build_item_json(
                 "tracking_id": tids[0] if tids else None,
                 "linked_tracking_ids": tids,
                 "class_name": r["category"],
-                "class_name_ko": r.get("category_ko"),
+                "class_name_ko": DISPLAY_KO.get(r["category"], r.get("category_ko")),
+                "display_category": RELINK_CLASS.get(r["category"], r["category"]),
                 "model_class": r["model_class"],
                 "confidence": float(r["mean_conf"]),
                 "status": r["status"],
@@ -181,7 +253,10 @@ def build_item_json(
                     "xyxy": rep.get("box_xyxy"),
                     "coordinate_system": "회전 적용 후 원본 해상도 픽셀",
                 },
-                "segmentation_mask": {"format": "polygons_xy", "polygons": rep.get("polygons")},
+                "segmentation_mask": {
+                    "format": "polygons_xy",
+                    "polygons": rep.get("polygons"),
+                },
                 "reid_embedding_reference": {
                     "file": emb_ref,
                     "key": (emb_keys or {}).get(r["pred_item_id"]),
@@ -195,13 +270,80 @@ def build_item_json(
                 "damage_type": dmg.get("type") if dmg else None,
                 "damage_region": dmg.get("region") if dmg else None,
                 "damage_confidence": dmg.get("confidence") if dmg else None,
-                "damage_note": dmg.get("note") if dmg else "이사 전후 쌍이 없어 상태 비교 불가",
+                "damage_note": dmg.get("note")
+                if dmg
+                else "이사 전후 쌍이 없어 상태 비교 불가",
                 "dimensions_cm": None,
                 "volume_liter": None,
                 "box_fit_60x40x40": "unknown",
                 "box_fit_reason": "치수 추정(Depth) 모듈 미구현 — 판단 보류",
                 "review_required": review,
                 "review_reason": "; ".join(reasons),
+            }
+        )
+    for sp in (supplement or {}).get("items", []):
+        rep_img = f"{supplement_rel}/{sp['rep_dir']}/rep1_frame.jpg"
+        if sp["source_item_id"] in unit_of:
+            excluded.append(
+                {
+                    "source_item_id": sp["source_item_id"],
+                    "builtin_unit_id": unit_of[sp["source_item_id"]],
+                    "class_name": sp["class_name"],
+                    "status": sp["status"],
+                    "confidence": sp["confidence"],
+                    "first_seen_timestamp": sp["first_seen_timestamp"],
+                    "last_seen_timestamp": sp["last_seen_timestamp"],
+                    "representative_image": rep_img,
+                    "linked_tracking_ids": [],
+                    "source": "yoloe_supplement",
+                    "reason": "주방 단서(싱크대·가스레인지·조리대)에 붙어 있거나 수납 줄에 속함"
+                    "(붙박이 의심)",
+                }
+            )
+            continue
+        items.append(
+            {
+                "item_id": f"{video_id}_I{len(items) + 1:04d}",
+                "source_item_id": sp["source_item_id"],
+                "source": "yoloe_supplement",
+                "tracking_id": None,
+                "linked_tracking_ids": [],
+                "class_name": sp["class_name"],
+                "class_name_ko": sp["class_name_ko"],
+                "display_category": sp["class_name"],
+                "model_class": sp["model_class"],
+                "confidence": sp["confidence"],
+                "status": sp["status"],
+                "first_seen_timestamp": sp["first_seen_timestamp"],
+                "last_seen_timestamp": sp["last_seen_timestamp"],
+                "representative_image": rep_img,
+                "bounding_box": {
+                    "frame_idx": sp["best_frame_idx"],
+                    "xyxy": sp["box_xyxy"],
+                    "coordinate_system": "회전 적용 후 원본 해상도 픽셀",
+                },
+                "segmentation_mask": {
+                    "format": "polygons_xy",
+                    "polygons": [sp["mask_polygon"]]
+                    if sp.get("mask_polygon")
+                    else None,
+                },
+                "reid_embedding_reference": None,
+                "matched_item_id": None,
+                "matching_confidence": None,
+                "missing_status": "not_evaluated",
+                "damage_status": "not_comparable",
+                "damage_type": None,
+                "damage_region": None,
+                "damage_confidence": None,
+                "damage_note": "보충 탐지 후보는 손상 검사를 하지 않음",
+                "dimensions_cm": None,
+                "volume_liter": None,
+                "box_fit_60x40x40": "unknown",
+                "box_fit_reason": "치수 추정(Depth) 모듈 미구현 — 판단 보류",
+                "review_required": True,
+                "review_reason": "보충 탐지(YOLOE 단어 프롬프트) 후보 — "
+                                 "재등장 연결 없음, 사람 확인 필요",
             }
         )
     doc = {
@@ -214,6 +356,22 @@ def build_item_json(
             Counter(i["class_name"] for i in items if i["status"] == "confirmed")
         ),
         "items": items,
+        "n_supplement_items": sum(
+            1 for i in items if i.get("source") == "yoloe_supplement"
+        ),
+        "n_excluded_builtin": len(excluded),
+        "excluded_builtin": excluded,
+        "n_excluded_structure": len(structure),
+        "excluded_structure": structure,
+        "builtin_units": [
+            {
+                "unit_id": u["unit_id"],
+                "items": u["items"],
+                "note": "붙박이 묶음으로 보고 이사 목록에서 뺐음. "
+                        "옮길 가구라면 사용자가 되살려야 함",
+            }
+            for u in (builtin or {}).get("units", [])
+        ],
         "notes": [
             "정답 물품 목록이 없어 이 영상의 정확도는 미측정(검수표로 사람이 확인)",
             "missing_status는 이사 후 영상과 비교해야 결정됨 (compare_moves.py)",
