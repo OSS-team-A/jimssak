@@ -349,6 +349,7 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .review-footer-tabs button { min-width: 0; height: 36px; display: flex; align-items: center; justify-content: flex-start; gap: 7px; padding: 8px 10px; border-radius: 20px; background: #f2f4f6; color: #3182f6; font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; }
 .review-footer-tabs button:last-child { padding-inline: 8px; }
 .review-footer-tabs button:last-child { color: #8b95a1; }
+.review-footer-tabs button[aria-disabled="true"]:not(.review-footer-inventory) { color: #8b95a1; }
 .review-footer-tabs button.review-pdf-ready { color: #fb7100; }
 .review-footer-tabs button.review-contract-ready { color: #11b981; }
 .review-footer-tabs button:not(.review-contract-ready) .review-contract-icon { filter: grayscale(1); }
