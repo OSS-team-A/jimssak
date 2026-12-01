@@ -12,6 +12,7 @@ from .api.estimates import router as estimates_router
 from .api.inventory import router as inventory_router
 from .api.move_chat import router as move_chat_router
 from .api.moves import router as moves_router
+from .api.offers import router as offers_router
 from .api.routes import router
 from .config import Settings
 from .db import Database
@@ -24,6 +25,7 @@ from .services.comparison import ComparisonStore
 from .services.media import MediaStorage
 from .services.move_chat import MoveChat
 from .services.moves import MoveStore
+from .services.offers import OfferStore
 from .services.route import KakaoRouter
 from .services.snapshots import SnapshotCapture
 
@@ -53,6 +55,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.comparison_store = ComparisonStore(
             db, settings.analysis_timeout_seconds, settings.analysis_demo_seconds
         )
+        app.state.offer_store = OfferStore(
+            db, settings.offer_request_hours, settings.offers_demo_seconds
+        )
+        app.state.offers_demo = settings.offers_demo
+        if settings.offers_demo:
+            app.state.offer_store.ensure_demo_vendors()
+        vendor_key = settings.vendor_api_key
+        app.state.vendor_api_key = vendor_key.get_secret_value() if vendor_key else None
         app.state.analysis_demo = settings.analysis_demo
         app.state.move_chat = MoveChat(settings)
         worker_key = settings.analysis_worker_key
@@ -104,6 +114,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(estimates_router)
     app.include_router(inventory_router)
     app.include_router(comparison_router)
+    app.include_router(offers_router)
     app.include_router(move_chat_router)
     app.include_router(addresses_router)
     app.include_router(analysis_worker_router)

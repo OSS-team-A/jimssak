@@ -1,0 +1,147 @@
+"""SC-11 vendor offers and the contract draft built from the one the user picks.
+
+Offers come from vendors, not from the reference prices of `POST /moves/{id}/estimate`, and
+are never mixed with them. In demo mode sample vendors answer, every one marked `demo`.
+"""
+
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Won = Annotated[int, Field(ge=0, le=100_000_000)]
+MoveType = Literal["general", "semi_pack", "full_pack"]
+MOVE_TYPE_DOC = "general 일반이사 / semi_pack 반포장이사 / full_pack 포장이사"
+RequestStatus = Literal["pending", "partial", "completed", "expired"]
+REQUEST_STATUS_DOC = (
+    "| 값 | 뜻 |\n"
+    "|---|---|\n"
+    "| `pending` | 요청함, 아직 도착한 제안 없음(2~3초마다 다시 조회) |\n"
+    "| `partial` | 제안이 일부 도착했고 더 올 수 있음 |\n"
+    "| `completed` | 제안 받기가 끝남 |\n"
+    "| `expired` | 기한 안에 제안이 오지 않음 |"
+)
+
+
+# --- vendors ---
+
+class VendorIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Text = Field(description="상호(법인명)")
+    representative: Text | None = Field(default=None, description="대표자")
+    business_number: Annotated[
+        str, StringConstraints(pattern=r"^\d{3}-\d{2}-\d{5}$")
+    ] | None = Field(default=None, description="사업자등록번호. 예: 123-45-67890")
+    phone: Annotated[
+        str, StringConstraints(pattern=r"^[0-9-]{9,15}$")
+    ] | None = Field(default=None, description="전화번호. 숫자와 -만")
+    address: Text | None = Field(default=None, description="사업장 주소")
+
+
+class VendorPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    active: bool = Field(description="false면 새 요청에 제안할 수 없음")
+
+
+class Vendor(BaseModel):
+    vendor_id: str
+    name: str = Field(description="상호(법인명)")
+    representative: str | None = Field(description="대표자. 모르면 null")
+    business_number: str | None = Field(description="사업자등록번호. 모르면 null")
+    phone: str | None = Field(description="전화번호. 모르면 null")
+    address: str | None = Field(description="사업장 주소. 모르면 null")
+    active: bool
+    demo: bool = Field(description="true면 시연용 가상 업체(실제 회사 아님)")
+
+
+# --- offers ---
+
+class Charges(BaseModel):
+    """계약서 운임 항목(원). 업체가 나누어 주지 않은 항목은 null."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    freight: Won | None = Field(default=None, description="운임")
+    packing: Won | None = Field(default=None, description="포장료")
+    arrangement: Won | None = Field(default=None, description="정리비")
+    storage: Won | None = Field(default=None, description="보관료")
+    other: Won | None = Field(default=None, description="기타 비용")
+
+
+class OfferTerms(BaseModel):
+    """업체가 보내는 제안 내용."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount: Won = Field(description="제안 총액(원)")
+    currency: Literal["KRW"] = "KRW"
+    amount_type: Literal["estimate", "fixed"] = Field(
+        description="estimate: 방문·현장 확인 후 바뀔 수 있음, fixed: 확정 금액"
+    )
+    move_type: MoveType = Field(description=MOVE_TYPE_DOC)
+    valid_until: date = Field(description="제안 유효 기한(이날까지)")
+    included_work: list[Text] = Field(default_factory=list, max_length=10,
+                                      description="업체가 하는 일. 예: 큰 짐 포장·운반·배치")
+    excluded_work: list[Text] = Field(default_factory=list, max_length=10,
+                                      description="포함하지 않는 일")
+    customer_work: list[Text] = Field(default_factory=list, max_length=10,
+                                      description="고객이 직접 할 일. 예: 잔짐 포장·정리")
+    extra_checks: list[Text] = Field(default_factory=list, max_length=10,
+                                     description="추가로 확인할 것. 예: 사다리차 비용 포함 여부")
+    ladder_included: bool | None = Field(default=None, description="사다리차 비용 포함 여부")
+    site_extra_included: bool | None = Field(
+        default=None, description="현장 추가비(장거리 이송 등) 포함 여부"
+    )
+    workers: int | None = Field(default=None, ge=1, le=20, description="작업 인원")
+    vehicles: Text | None = Field(default=None, description="운송 차량. 예: 1톤 1대")
+    deposit: Won | None = Field(default=None, description="계약금")
+    balance: Won | None = Field(default=None, description="잔금")
+    charges: Charges = Field(default_factory=Charges, description="운임 세부 항목")
+    memo: Annotated[str, StringConstraints(max_length=500)] | None = Field(
+        default=None, description="업체 메모"
+    )
+
+
+class OfferIn(OfferTerms):
+    """업체 제안 보내기(내부 API). 같은 요청에 같은 업체가 다시 보내면 새 버전이 된다."""
+
+    vendor_id: str = Field(min_length=1)
+
+
+class Offer(OfferTerms):
+    offer_id: str
+    version: int = Field(description="제안 버전. 업체가 고치면 올라간다")
+    request_id: str
+    vendor: Vendor
+    status: Literal["submitted", "withdrawn", "expired"] = Field(
+        description="submitted 유효 / withdrawn 업체가 철회 / expired 유효 기한 지남"
+    )
+    stale: bool = Field(
+        description=(
+            "true면 이 제안 뒤에 이삿짐 목록이나 이사 조건이 바뀜. 계약서 초안을 만들려면 "
+            "재확인(`confirm_stale`)이 필요하다"
+        )
+    )
+    demo: bool = Field(description="true면 시연용 가상 업체의 제안(실제 견적 아님)")
+    created_at: datetime
+
+
+class OfferRequestOut(BaseModel):
+    request_id: str
+    status: RequestStatus = Field(description=REQUEST_STATUS_DOC)
+    inventory_version: str = Field(
+        description="요청에 담은 확정 목록·이사 조건의 스냅샷 버전. 제안의 기준이다"
+    )
+    created_at: datetime
+    expires_at: datetime = Field(description="이 시각까지 업체 제안을 받는다")
+    demo: bool = Field(description="true면 시연용 가상 업체들이 답한다")
+    offers: list[Offer] = Field(description="도착한 제안(최신 버전). 0건이면 빈 목록")
+    error: str | None = Field(default=None, description="요청이 끝난 이유 등 안내. 없으면 null")
+
+
+class OfferList(BaseModel):
+    request: OfferRequestOut | None = Field(description="가장 최근 제안 요청. 없으면 null")
+    offers: list[Offer] = Field(description="그 요청의 제안(최신 버전). 없으면 빈 목록")
