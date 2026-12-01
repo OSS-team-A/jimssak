@@ -378,15 +378,16 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .review-inventory-page .sub-header strong { font-size: 18px; font-weight: 700; }
 .review-inventory-page .sub-header button { top: 5px; right: 0; display: grid; place-items: center; }
 .review-inventory-page .sub-header button img { display: block; }
-.review-inventory-body { width: 100%; max-width: 342px; margin: 0 auto; padding-bottom: 40px; }
+.review-inventory-body { --inventory-columns: 26px minmax(0, 1fr) 87px minmax(0, 112px) 20px; --inventory-gap: 10px; width: 100%; max-width: 342px; margin: 0 auto; padding-bottom: 40px; }
 .review-inventory-heading { display: flex; align-items: center; justify-content: space-between; }
 .review-inventory-heading h1 { color: #191f28; font-size: 26px; line-height: 39px; letter-spacing: normal; }
 .review-inventory-heading span { display: grid; place-items: center; width: 76px; height: 30px; border-radius: 8px; background: #ffe3a0; color: #ffa300; font-size: 12px; font-weight: 700; }
 .review-inventory-body > p { margin-top: 14px; color: #6b7684; font-size: 13px; line-height: 20px; }
-.review-inventory-stats { display: flex; gap: 80px; margin-top: 14px; padding: 14px 0; border-top: 1px solid #333d4b; border-bottom: 1px solid #d1d4d6; color: #8b95a1; font-size: 12px; white-space: nowrap; }
-.review-inventory-stats span { display: flex; align-items: center; gap: 30px; }
+.review-inventory-stats { display: grid; grid-template-columns: var(--inventory-columns); column-gap: var(--inventory-gap); margin-top: 14px; padding: 14px 0; border-top: 1px solid #333d4b; border-bottom: 1px solid #d1d4d6; color: #8b95a1; font-size: 12px; white-space: nowrap; }
+.review-inventory-stats span { display: flex; align-items: center; gap: 14px; }
+.review-inventory-stats span:first-child { grid-column: 1 / 3; }
+.review-inventory-stats span:nth-child(2) { grid-column: 4 / -1; }
 .review-inventory-stats strong { color: #333d4b; font-size: 14px; }
-.review-inventory-table { --inventory-columns: 26px minmax(0, 1fr) 87px minmax(0, 112px) 20px; --inventory-gap: 10px; }
 .review-inventory-table-head { display: grid; grid-template-columns: var(--inventory-columns); column-gap: var(--inventory-gap); align-items: center; min-height: 34px; padding: 8px 0; border-bottom: 1px solid #e5e8eb; color: #6b7684; }
 .review-inventory-table-head span:first-child, .review-inventory-table-head span:nth-child(3) { color: #8b95a1; font-size: 10px; line-height: 15px; }
 .review-inventory-table-head span:nth-child(2), .review-inventory-table-head span:nth-child(4) { font-size: 12px; line-height: 18px; }
@@ -398,7 +399,7 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .review-inventory-row strong { min-width: 0; padding-inline: 4px; overflow-wrap: anywhere; font-size: 14px; line-height: 21px; }
 .review-inventory-row > span { min-width: 0; color: #333d4b; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .review-inventory-row .review-expand { width: 20px; }
-@media (max-width: 360px) { .review-inventory-table { --inventory-columns: 22px minmax(0, 1fr) 80px minmax(0, 70px) 18px; --inventory-gap: 6px; } .review-inventory-row .review-quantity { width: 80px; } .review-inventory-row .review-quantity button { width: 21px; } .review-inventory-row .review-quantity b { width: 32px; } .review-inventory-row .review-expand { width: 18px; } }
+@media (max-width: 360px) { .review-inventory-body { --inventory-columns: 22px minmax(0, 1fr) 80px minmax(0, 70px) 18px; --inventory-gap: 6px; } .review-inventory-row .review-quantity { width: 80px; } .review-inventory-row .review-quantity button { width: 21px; } .review-inventory-row .review-quantity b { width: 32px; } .review-inventory-row .review-expand { width: 18px; } }
 .review-quantity { display: flex; align-items: center; justify-content: center; width: 87px; height: 32px; padding: 3px 2px; border-radius: 10px; background: #f2f4f6; }
 .review-quantity button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; background: transparent; }
 .review-quantity button img { display: block; }
