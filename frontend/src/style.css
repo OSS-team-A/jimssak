@@ -469,6 +469,10 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .after-review-list .review-inventory-table { margin-top: 0; }
 .after-review-list .review-inventory-row { min-height: 67px; cursor: pointer; }
 .after-review-list .review-quantity { cursor: default; }
+.after-review-list .review-quantity > img { width: 14px; height: 14px; margin: 0 5px; opacity: .5; }
+.after-review-list .after-review-photo-stack { gap: 12px; }
+.after-review-list .review-inventory-body > .button { width: 100%; margin-top: 24px; }
+.after-review-list .review-inventory-body > [role="alert"] { color: #f04452; }
 .after-review-list button:focus-visible { outline: none; }
 .after-review-list .review-inventory-item { background-color: #fff; transition: background-color 260ms ease-in-out; }
 .after-review-list .after-item-concern { background-color: #ffd8d8; }
