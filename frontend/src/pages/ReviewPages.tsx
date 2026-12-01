@@ -356,11 +356,14 @@ export function ChatPage() {
   }
 
   function cancelProposal() {
+    const advance = step >= 1 && step <= 3;
+    if (advance) setDelayedStep(step + 1);
     updateDraft(current => ({
       ...current,
       chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: CANCEL_PROPOSAL_TEXT }],
       pendingProposal: null,
       choices: [],
+      step: advance ? current.step + 1 : current.step,
     }));
     if (step === 5) void confirmList();
   }
@@ -427,7 +430,7 @@ export function ChatPage() {
         <p className="review-chat-intro">{analysis?.demo ? '서버의 예시 이삿짐을 정리했어요.' : '영상에서 찾은 이삿짐을 정리했어요.'}<br />목록 탭을 눌러 맞는지 확인해주세요.</p>
         <InventorySummaryCard inventory={inventory} onOpen={() => navigateReview(routes.inventory)} />
         {chatExchange(0)}
-        {step === 0 && <Button disabled={sending || !!draft.pendingProposal} onClick={() => void next()}>확인했어요</Button>}
+        {step === 0 && !sending && <Button disabled={!!draft.pendingProposal} onClick={() => void next()}>확인했어요</Button>}
       </section>
       {step > 0 && !draft.chatMessages.some(entry => entry.step === 0 && entry.inventory) && <div className="review-user-bubble">목록을 확인했어요</div>}
       {questions.slice(0, Math.min(step, 3)).map((question, index) => {
@@ -441,7 +444,7 @@ export function ChatPage() {
           <div className="review-example"><strong>예를 들어 이렇게 알려주세요</strong><p>{question.example}</p></div>
           {chatExchange(questionStep)}
           {completed && !draft.chatMessages.some(entry => entry.step === questionStep && entry.role === 'user') && <div className="review-user-bubble">{answer}</div>}
-          {!completed && !draft.pendingProposal && <Button disabled={sending} onClick={() => void next()}>{question.skip}</Button>}
+          {!completed && !draft.pendingProposal && !sending && <Button onClick={() => void next()}>{question.skip}</Button>}
         </section>;
       })}
       {step === 4 && <section className={`review-chat-turn${delayedStep === 4 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="4">
