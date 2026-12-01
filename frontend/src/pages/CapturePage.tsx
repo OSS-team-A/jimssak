@@ -131,7 +131,7 @@ export function CapturePage() {
       sessionStorage.setItem(move.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move', JSON.stringify(move));
       setUploaded(true);
       showReview(file);
-      if (continueAfterUpload && afterMove) setError('이사 후 영상은 전송됐어요. 영상 비교 분석 API는 아직 연결되지 않았어요.');
+      if (continueAfterUpload && afterMove) navigate(routes.afterReview);
     } catch (cause) {
       if (cause instanceof ApiError) {
         setError(cause.status === 413 ? '영상 용량이 너무 커요. 짧게 다시 촬영해주세요.'
@@ -153,7 +153,7 @@ export function CapturePage() {
   async function continueFromReview() {
     if (!reviewFile || uploading) return;
     if (uploaded) {
-      if (afterMove) setError('이사 후 영상은 전송됐어요. 영상 비교 분석 API는 아직 연결되지 않았어요.');
+      if (afterMove) navigate(routes.afterReview);
       else navigate(routes.moveInfo);
       return;
     }
