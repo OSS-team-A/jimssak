@@ -2,7 +2,7 @@ import { getMove } from '../api/moves';
 import type { ReviewDraft } from './review';
 import type { InventoryItem, MoveSnapshot } from '../types/move';
 import { inventorySize, inventoryWeight } from './inventoryMeasurements';
-import logoUrl from '../assets/pdf-logo.png';
+import logoUrl from '../assets/logo.png';
 
 type PdfInput = {
   moveId: string;
@@ -14,6 +14,8 @@ type PdfInput = {
 
 const W = 595;
 const H = 842;
+/** PDF 한 장을 그리는 캔버스 배율. 3이면 약 216dpi로, 로고와 글자가 확대해도 덜 깨진다. */
+export const PDF_SCALE = 3;
 const ink = '#1a2630';
 const line = '#d8dee4';
 const pale = '#f0f7f5';
@@ -67,7 +69,8 @@ function building(record: MoveSnapshot | null, side: 'origin' | 'destination') {
   return `${floor} · ${elevator}`;
 }
 
-export function encodePdf(images: Uint8Array[]) {
+/** 페이지마다 높이가 다를 수 있다(계약서는 물품 수만큼 길어진다). 높이를 주지 않으면 A4. */
+export function encodePdf(images: Uint8Array[], heights: number[] = [], scales: number[] = []) {
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
   let offset = 0;
@@ -89,12 +92,14 @@ export function encodePdf(images: Uint8Array[]) {
   object(2, `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${images.length} >>`);
   images.forEach((jpeg, index) => {
     const page = pageIds[index];
-    object(page, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${index} ${page + 1} 0 R >> >> /Contents ${page + 2} 0 R >>`);
+    const pageHeight = heights[index] ?? H;
+    const scale = scales[index] ?? PDF_SCALE;
+    object(page, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${pageHeight}] /Resources << /XObject << /Im${index} ${page + 1} 0 R >> >> /Contents ${page + 2} 0 R >>`);
     offsets[page + 1] = offset;
-    add(`${page + 1} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${W * 2} /Height ${H * 2} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+    add(`${page + 1} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${Math.round(W * scale)} /Height ${Math.round(pageHeight * scale)} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
     add(jpeg);
     add('\nendstream\nendobj\n');
-    const draw = `q ${W} 0 0 ${H} 0 0 cm /Im${index} Do Q`;
+    const draw = `q ${W} 0 0 ${pageHeight} 0 0 cm /Im${index} Do Q`;
     object(page + 2, `<< /Length ${encoder.encode(draw).length} >>\nstream\n${draw}\nendstream`);
   });
   const xref = offset;
@@ -104,11 +109,19 @@ export function encodePdf(images: Uint8Array[]) {
   return new Blob(chunks as BlobPart[], { type: 'application/pdf' });
 }
 
-async function loadLogo() {
+export async function loadPdfLogo() {
   const image = new Image();
   image.src = logoUrl;
   await image.decode();
   return image;
+}
+
+/** 화면 상단 로고(.brand-logo, object-fit: cover)와 같은 영역을 원본 해상도에서 잘라 그린다. */
+export function drawPdfLogo(ctx: CanvasRenderingContext2D, logo: HTMLImageElement, x: number, y: number, w: number, h: number) {
+  const scale = Math.max(w / logo.naturalWidth, h / logo.naturalHeight);
+  const sw = w / scale;
+  const sh = h / scale;
+  ctx.drawImage(logo, (logo.naturalWidth - sw) / 2, (logo.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
 }
 
 export async function downloadReviewPdf({ moveId, guestToken, draft, items, added }: PdfInput) {
@@ -119,7 +132,7 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
     throw new Error('출발지, 도착지와 이사 일정을 먼저 입력해주세요.');
   }
   await document.fonts.ready;
-  const logo = await loadLogo();
+  const logo = await loadPdfLogo();
   const entries = [
     ...items.filter(item => item.quantity > 0).map(item => ({ label: item.label_ko, quantity: item.quantity, size: inventorySize(item), weight: inventoryWeight(item), disassembly: item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '해당 없음', note: item.notes || item.review_reasons.join(', ') || '해당 없음' })),
     ...added.filter(item => item.quantity > 0).map(item => ({ label: item.label, quantity: item.quantity, size: '확인 필요', weight: '확인 필요', disassembly: '확인 필요', note: '직접 추가' })),
@@ -131,14 +144,14 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
   const pageCount = Math.max(1, Math.ceil(entries.length / 9));
   for (let page = 0; page < pageCount; page++) {
     const canvas = document.createElement('canvas');
-    canvas.width = W * 2;
-    canvas.height = H * 2;
+    canvas.width = W * PDF_SCALE;
+    canvas.height = H * PDF_SCALE;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('PDF 문서를 만들 수 없어요.');
-    ctx.scale(2, 2);
+    ctx.scale(PDF_SCALE, PDF_SCALE);
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, W, H);
-    ctx.drawImage(logo, 40, 32, 40, 20);
+    drawPdfLogo(ctx, logo, 40, 32, 40, 20);
     roundRect(ctx, 421, 35, 50, 18, 9, mint);
     text(ctx, '확인 완료', 428, 47, 8, 600);
     text(ctx, `문서번호  JS-${moveId.slice(0, 8).toUpperCase()}`, 478, 47, 7);
