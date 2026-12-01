@@ -25,7 +25,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     setSubmitting(true);
     setMessage('');
     try {
-      if (isSignup) await signup(email, password);
+      if (isSignup) await signup(email, password, name, phone);
       saveSession(await login(email, password));
       const guest = sessionStorage.getItem('jimssak-guest-move');
       if (guest) {
@@ -53,7 +53,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       </div>
       <div className="auth-fields">
         {isSignup && <label>이름<input autoComplete="name" placeholder="이름을 입력해주세요" value={name} onChange={e => setName(e.target.value)} required /></label>}
-        {isSignup && <label>전화번호<input type="tel" autoComplete="tel" inputMode="tel" placeholder="전화번호를 입력해주세요" value={phone} onChange={e => setPhone(e.target.value)} /></label>}
+        {isSignup && <label>전화번호<input type="tel" autoComplete="tel" inputMode="tel" pattern="0[0-9]{1,2}-?[0-9]{3,4}-?[0-9]{4}" title="국내 전화번호를 입력해주세요" placeholder="전화번호를 입력해주세요" value={phone} onChange={e => setPhone(e.target.value)} /></label>}
         <label>이메일<input type="email" autoComplete="email" inputMode="email" placeholder="example@email.com" value={email} onChange={e => setEmail(e.target.value)} required /></label>
         <label>비밀번호<input type="password" autoComplete={isSignup ? 'new-password' : 'current-password'} placeholder="비밀번호를 입력해주세요" value={password} onChange={e => setPassword(e.target.value)} required /></label>
         {isSignup && <label>비밀번호 확인<input type="password" autoComplete="new-password" placeholder="비밀번호를 한 번 더 입력해주세요" value={confirmation} onChange={e => setConfirmation(e.target.value)} required /></label>}
