@@ -111,11 +111,6 @@ export function CapturePage() {
     const fresh = { move_id: created.move_id, guest_token: created.guest_token ?? '' };
     moveRef.current = fresh;
     sessionStorage.setItem(fresh.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move', JSON.stringify(fresh));
-    const recaptureDraft = sessionStorage.getItem('jimssak-recapture-draft');
-    if (recaptureDraft) {
-      sessionStorage.setItem(`jimssak-draft-${fresh.move_id}`, recaptureDraft);
-      sessionStorage.removeItem('jimssak-recapture-draft');
-    }
     return fresh;
   }
 

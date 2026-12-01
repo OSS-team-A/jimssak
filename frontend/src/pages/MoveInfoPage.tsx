@@ -84,12 +84,6 @@ export function MoveInfoPage() {
 
   const updatePlace = (side: Side, change: Partial<PlaceDraft>) =>
     setDraft(current => ({ ...current, [side]: { ...current[side], ...change } }));
-  const restartCapture = () => {
-    sessionStorage.setItem('jimssak-recapture-draft', JSON.stringify(draft));
-    sessionStorage.removeItem('jimssak-member-move');
-    sessionStorage.removeItem('jimssak-guest-move');
-    navigate(routes.capture);
-  };
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
   const latest = new Date(Date.parse(`${today}T00:00:00Z`) + 365 * 86400000).toISOString().slice(0, 10);
   const validFloor = (floor: number | null) => floor !== null && floor !== 0 && floor >= -5 && floor <= 80;
@@ -178,7 +172,6 @@ export function MoveInfoPage() {
         </button>
       </section>
       {error && <p className="form-error" role="alert">{error}</p>}
-      {moveUnavailable && <Button variant="secondary" onClick={restartCapture}>다시 촬영하기</Button>}
       {error.includes('만료') && <Button variant="secondary" onClick={() => navigate(routes.login)}>로그인하기</Button>}
       <div className="move-actions"><Button disabled={!complete || saving || moveUnavailable} onClick={() => void save()}>{saving ? '저장 중...' : '저장하기'}</Button></div>
     </> : <>
@@ -194,7 +187,6 @@ export function MoveInfoPage() {
       </div>)}
       <div className="confirm-card confirm-card--schedule"><small>이사 날짜와 시간</small><strong>{draft.date.replaceAll('-', '. ')} · {Number(draft.time.slice(0, 2)) < 12 ? '오전' : '오후'} {Number(draft.time.slice(0, 2)) % 12 || 12}시</strong></div></div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      {moveUnavailable && <Button variant="secondary" onClick={restartCapture}>다시 촬영하기</Button>}
       {error.includes('만료') && <Button variant="secondary" onClick={() => navigate(routes.login)}>로그인하기</Button>}
       {error && !moveUnavailable && canRetryInitialVideoUpload() && <Button variant="secondary" onClick={() => {
         setError('');
