@@ -153,6 +153,7 @@ export function MoveInfoPage() {
         </div>
         {customFloor[side] &&
           <input className="move-field floor-input" type="number" min="-5" max="80" placeholder="예: 5 (숫자만 입력)" aria-label="층수 직접 입력"
+            onWheel={event => event.currentTarget.blur()}
             value={draft[side].floor ?? ''} onChange={e => updatePlace(side, { floor: e.target.value === '' ? null : Number(e.target.value) })} />}
       </section>)}
       <section className="move-block schedule-block"><h2>이사 일정</h2>
