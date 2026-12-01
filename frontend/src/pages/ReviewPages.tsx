@@ -2,13 +2,15 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BrandHeader } from '../components/common/BrandHeader';
 import { Button } from '../components/common/Button';
 import { InventoryDeleteDialog } from '../components/common/InventoryDeleteDialog';
-import { getAnalysisPhoto } from '../api/moves';
+import { getAnalysisPhoto, getMove, updateMove } from '../api/moves';
 import { applyMoveChat, sendMoveChat, type ChatReply } from '../api/chat';
+import { createMoveEstimate, type EstimateCards, type MoveEstimate } from '../api/estimates';
 import { ApiError } from '../api/client';
 import { navigate, openHistoryFromChat, routes } from '../app/routes';
 import { dimensions, navigateReview, useReview, type ReviewDraft } from '../features/review';
 import { downloadReviewPdf } from '../features/reviewPdf';
-import type { Inventory } from '../types/move';
+import { nextMoveCondition, placeForConditionPatch, type ConditionAnswer } from '../features/moveConditionAdapter';
+import type { Inventory, MoveSnapshot } from '../types/move';
 import chatAvatar from '../assets/chat-avatar.svg';
 import listIcon from '../assets/chat-list.svg';
 import sendIcon from '../assets/chat-send.svg';
@@ -90,19 +92,46 @@ function EstimateConversation({ total, selected, pdfEnabled, onSelect, onPdf }: 
   onSelect: (type: NonNullable<ReviewDraft['selectedMoveType']>) => void;
   onPdf: () => void;
 }) {
+  const [estimate, setEstimate] = useState<MoveEstimate | null>(null);
+  const [estimateError, setEstimateError] = useState('');
+  const [estimateLoading, setEstimateLoading] = useState(true);
+  const [retryEstimate, setRetryEstimate] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const raw = sessionStorage.getItem('jimssak-member-move') || sessionStorage.getItem('jimssak-guest-move');
+    let move: { move_id: string; guest_token: string } | null = null;
+    try { move = raw ? JSON.parse(raw) as { move_id: string; guest_token: string } : null; } catch { /* No active move. */ }
+    if (!move) { setEstimateLoading(false); setEstimateError('이사 정보를 찾을 수 없어요.'); return; }
+    setEstimateLoading(true);
+    void createMoveEstimate(move.move_id, move.guest_token).then(result => {
+      if (active) { setEstimate(result); setEstimateError(''); }
+    }).catch(cause => {
+      if (active) { setEstimate(null); setEstimateError(cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : '예상 비용을 계산하지 못했어요. 다시 시도해주세요.'); }
+    }).finally(() => { if (active) setEstimateLoading(false); });
+    return () => { active = false; };
+  }, [retryEstimate]);
+
+  const priceRange = (type: keyof EstimateCards) => {
+    if (!estimate) return estimateLoading ? '계산 중' : '비용 확인 전';
+    const prices = [estimate.ajd[type], estimate.yes2404[type]];
+    const min = Math.min(...prices); const max = Math.max(...prices);
+    const won = (value: number) => `${Math.round(value / 10000)}만원`;
+    return min === max ? `약 ${won(min)}` : `약 ${won(min)}~${won(max)}`;
+  };
   return <>
     <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
-    <h1>이사 유형별 예상 비용</h1><p>예상 비용은 아직 제공되지 않아요. 확인한 목록으로 업체에 견적을 문의해 주세요.</p>
+    <h1>이사 유형별 예상 비용</h1><p>{estimate ? '확인한 이삿짐 목록과 이사 조건을 기준으로 비교했어요.' : estimateLoading ? '예상 비용을 계산하고 있어요.' : '예상 비용을 확인하지 못했어요. 확인한 목록으로 업체에 견적을 문의해 주세요.'}</p>
     <div className="review-result-summary"><strong>검토한 이삿짐 {total}개</strong><p>목록과 이사 조건을 확인하고 있어요.</p></div>
     <div className="review-result-card"><strong>이사 유형</strong>
       {([
-        { id: 'standard', name: '일반 이사', description: '운반 중심 · 포장과 정리는 직접 해요' },
-        { id: 'semi', name: '반포장 이사', description: '큰 짐 포장과 운반 · 잔짐 정리는 직접 해요' },
-        { id: 'full', name: '포장 이사', description: '포장부터 운반·정리까지 맡겨요' },
+        { id: 'standard', priceKey: 'general', name: '일반 이사', description: '운반 중심 · 포장과 정리는 직접 해요' },
+        { id: 'semi', priceKey: 'semi_pack', name: '반포장 이사', description: '큰 짐 포장과 운반 · 잔짐 정리는 직접 해요' },
+        { id: 'full', priceKey: 'full_pack', name: '포장 이사', description: '포장부터 운반·정리까지 맡겨요' },
       ] as const).map(option => <button type="button" key={option.id} className={`review-move-option${selected === option.id ? ' selected' : ''}`} aria-pressed={selected === option.id} onClick={() => onSelect(option.id)}>
-        <span><strong>{option.name}</strong><b>비용 계산 전</b></span><small>{option.description}</small>
+        <span><strong>{option.name}</strong><b>{priceRange(option.priceKey)}</b></span><small>{option.description}</small>
       </button>)}
-      <p>예상 비용 API가 연결되면 이사 유형별 금액을 보여드려요. 실제 비용은 이사업체와 확인해주세요.</p>
+      <p>{estimate ? '화면의 금액은 데모 예상가예요. 실제 비용은 업체 제안에 따라 달라져요.' : '실제 비용은 이사업체와 확인해주세요.'}</p>
+      {estimateError && <p className="review-local-note" role="alert">{estimateError} <button type="button" onClick={() => setRetryEstimate(count => count + 1)}>다시 시도하기</button></p>}
     </div>
     <div className="review-result-help"><strong>같은 짐을 다시 입력하지 않아도 돼요</strong><p>확인한 명세서를 내려받아 여러 업체에 전달하고 실제 금액을 문의하세요.</p></div>
     <Button disabled={!pdfEnabled} onClick={onPdf}>이삿짐 명세서 PDF 받기</Button>
@@ -119,11 +148,47 @@ export function ChatPage() {
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const [animatedReplyKey, setAnimatedReplyKey] = useState<string | null>(null);
   const [delayedStep, setDelayedStep] = useState<number | null>(null);
+  const [moveSnapshot, setMoveSnapshot] = useState<MoveSnapshot | null>(null);
+  const [conditionBusy, setConditionBusy] = useState(false);
+  const [conditionError, setConditionError] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const hasScrolledRef = useRef(false);
   const step = Math.min(draft?.step ?? 0, 5);
   const ready = analysis?.status === 'completed' && !!draft;
   const canDownload = ready && !analysis?.demo && inventory?.status === 'confirmed' && total > 0 && step === 5 && !!draft.selectedMoveType;
+  const condition = moveSnapshot && draft ? nextMoveCondition(moveSnapshot, draft.conditionAnswers ?? []) : null;
+
+  useEffect(() => {
+    if (!move || !ready || step < 4) return;
+    let active = true;
+    void getMove(move.move_id, move.guest_token).then(snapshot => {
+      if (active) { setMoveSnapshot(snapshot); setConditionError(''); }
+    }).catch(() => { if (active) setConditionError('이사 조건을 불러오지 못했어요. 다시 시도해주세요.'); });
+    return () => { active = false; };
+  }, [move, ready, step]);
+
+  async function answerCondition(value: string) {
+    if (!move || !moveSnapshot || !draft || !condition || conditionBusy) return;
+    setConditionBusy(true);
+    setConditionError('');
+    try {
+      const { side, field } = condition;
+      const answer: ConditionAnswer = { side, field, value };
+      if (value !== 'unknown') {
+        const patched = await updateMove(move.move_id, move.guest_token, {
+          [side]: placeForConditionPatch(moveSnapshot, side, field, value),
+        });
+        setMoveSnapshot(patched);
+      }
+      updateDraft(current => ({ ...current, conditionAnswers: [...(current.conditionAnswers ?? []), answer] }));
+      setAnimatedReplyKey(`condition-${side}-${field}`);
+      setConditionError('');
+      setMessage('');
+    } catch (cause) {
+      setConditionError(cause instanceof ApiError && cause.status === 401
+        ? '로그인이 만료됐어요. 다시 로그인해주세요.' : '이사 조건을 저장하지 못했어요. 다시 시도해주세요.');
+    } finally { setConditionBusy(false); }
+  }
 
   async function onPdf() {
     if (!move || !draft || !canDownload) return;
@@ -206,6 +271,7 @@ export function ChatPage() {
       }));
       setMessage('');
       setPendingText('');
+      if (step === 4) void getMove(move.move_id, move.guest_token).then(setMoveSnapshot).catch(() => {});
       if (step === 5 && ((advance && !proposalId) || savedInventory)) await confirmList();
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) void refreshInventory();
@@ -279,7 +345,14 @@ export function ChatPage() {
 
   function send(event: FormEvent) {
     event.preventDefault();
-    void sendChat(message.trim());
+    const text = message.trim();
+    if (step === 4 && condition) {
+      const value = condition.field === 'elevator'
+        ? /모르|확인 필요/.test(text) ? 'unknown' : /없|안 있/.test(text) ? 'unavailable' : /있/.test(text) ? 'available' : null
+        : /안|않|못/.test(text) ? 'not_use' : /사용|이용|쓸게/.test(text) ? 'use' : null;
+      if (value) { void answerCondition(value); return; }
+    }
+    void sendChat(text);
   }
 
   return <main className="app-page review-chat-page">
@@ -310,10 +383,30 @@ export function ChatPage() {
         </section>;
       })}
       {step === 4 && <section className={`review-chat-turn${delayedStep === 4 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="4">
-        <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
-        <h1>이 내용으로 견적을 비교할까요?</h1>
-        <p className="review-chat-intro">확인한 이삿짐과 이사 조건을 바탕으로 이사 유형별 예상 비용을 비교해요. 실제 견적은 업체와 상담할 때 확인해주세요.</p>
-        <Button disabled={sending || !!draft.pendingProposal} onClick={() => { void confirmList().then(saved => { if (saved) updateDraft(current => ({ ...current, step: 5 })); }); }}>예상 비용 비교하기</Button>
+        {(draft.conditionAnswers ?? []).map((answer, index) => <div key={`condition-answer-${index}`}>
+          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+          <p className="review-chat-intro">{answer.side === 'origin' ? '출발지' : '도착지'}에 {answer.field === 'elevator' ? '엘리베이터가 있나요?' : '사다리차를 이용할까요?'}</p>
+          <div className="review-user-bubble">
+            {answer.field === 'elevator' ? answer.value === 'available' ? '엘리베이터가 있어요.' : answer.value === 'unavailable' ? '엘리베이터가 없어요.' : '아직 모르겠어요.' : answer.value === 'use' ? '사다리차를 사용할게요.' : '사다리차를 사용하지 않을게요.'}
+          </div>
+        </div>)}
+        {condition ? <>
+          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+          <h1>{condition.side === 'origin' ? '출발지' : '도착지'}에 {condition.field === 'elevator' ? '엘리베이터가 있나요?' : '사다리차를 이용할까요?'}</h1>
+          <p className="review-chat-intro">{condition.field === 'elevator' ? '건물 정보를 확인하지 못했어요. 실제 승강기 유무를 알려주세요.' : '이사할 때 사다리차를 이용할지 알려주세요.'}</p>
+          <div className="review-chat-choices">
+            {(condition.field === 'elevator'
+              ? [['available', '엘리베이터 있어요'], ['unavailable', '엘리베이터 없어요'], ['unknown', '아직 모르겠어요']]
+              : [['use', '사다리차 사용할게요'], ['not_use', '사다리차 사용 안 할게요']]
+            ).map(([value, label]) => <button type="button" key={value} disabled={conditionBusy} onClick={() => void answerCondition(value)}>{label}</button>)}
+          </div>
+        </> : <>
+          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+          <h1>이 내용으로 견적을 비교할까요?</h1>
+          <p className="review-chat-intro">확인한 이삿짐과 이사 조건을 바탕으로 이사 유형별 예상 비용을 비교해요. 실제 견적은 업체와 상담할 때 확인해주세요.</p>
+          <Button disabled={sending || !!draft.pendingProposal || !moveSnapshot || !!conditionError} onClick={() => { void confirmList().then(saved => { if (saved) updateDraft(current => ({ ...current, step: 5 })); }); }}>예상 비용 비교하기</Button>
+        </>}
+        {conditionError && <p className="review-local-note" role="alert">{conditionError} <button type="button" onClick={() => { if (move) void getMove(move.move_id, move.guest_token).then(setMoveSnapshot).then(() => setConditionError('')).catch(() => setConditionError('이사 조건을 불러오지 못했어요. 다시 시도해주세요.')); }}>다시 시도하기</button></p>}
         {chatExchange(4)}
       </section>}
       {step === 5 && <section className="review-chat-turn review-estimate-turn" data-chat-step="5">
