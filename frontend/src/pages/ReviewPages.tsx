@@ -313,7 +313,7 @@ export function ChatPage() {
       if (advance && !proposalId && step <= 3 && (step > 0 || savedInventory)) setDelayedStep(step + 1);
       updateDraft(current => ({
         ...current,
-        chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: text }, { step: current.step, role: 'assistant', content: assistantMessage, ...(savedInventory ? { inventory: savedInventory } : {}), ...(proposalId ? { proposal: reply.summary } : {}) }],
+        chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: text }, { step: current.step, role: 'assistant', content: assistantMessage, ...(savedInventory ? { inventory: savedInventory } : {}), ...(proposalId ? { proposal: reply.summary } : {}), ...(!advance && !proposalId && !savedInventory ? { followUp: true } : {}) }],
         pendingProposal: proposalId ? { id: proposalId, summary: reply.summary, step: current.step } : null,
         choices,
         answers: advance && current.step >= 1 && current.step <= 3 ? [...current.answers, { step: current.step, text }] : current.answers,
@@ -369,6 +369,14 @@ export function ChatPage() {
       step: advance ? current.step + 1 : current.step,
     }));
     if (step === 5) void confirmList();
+  }
+
+  // 짐싹이 되묻는 중이면 단계 건너뛰기 대신 답변 후보(choices)나 입력창으로 답하게 한다.
+  function awaitingAnswer(questionStep: number) {
+    if (!draft || draft.step !== questionStep) return false;
+    const last = draft.chatMessages.filter(entry => entry.step === questionStep).at(-1);
+    if (last?.role !== 'assistant') return false;
+    return draft.choices.length > 0 || !!last.followUp;
   }
 
   function chatExchange(questionStep: number) {
@@ -447,7 +455,7 @@ export function ChatPage() {
           <div className="review-example"><strong>예를 들어 이렇게 알려주세요</strong><p>{question.example}</p></div>
           {chatExchange(questionStep)}
           {completed && !draft.chatMessages.some(entry => entry.step === questionStep && entry.role === 'user') && <div className="review-user-bubble">{answer}</div>}
-          {!completed && !draft.pendingProposal && !sending && <Button onClick={() => void next()}>{question.skip}</Button>}
+          {!completed && !draft.pendingProposal && !sending && !awaitingAnswer(questionStep) && <Button onClick={() => void next()}>{question.skip}</Button>}
         </section>;
       })}
       {step === 4 && <section className={`review-chat-turn${delayedStep === 4 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="4">
