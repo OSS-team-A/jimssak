@@ -17,6 +17,7 @@ export type ReviewDraft = {
   chatMessages: (ChatTurn & { step: number; inventory?: Inventory })[];
   pendingProposal: { id: string; summary: string[]; step: number } | null;
   choices: string[];
+  conditionAnswers?: { side: 'origin' | 'destination'; field: 'elevator' | 'ladder'; value: string }[];
 };
 
 function activeMove(): MoveSession | null {
@@ -26,7 +27,7 @@ function activeMove(): MoveSession | null {
   } catch { return null; }
 }
 
-const emptyDraft = (analysisId: string): ReviewDraft => ({ analysisId, step: 0, quantities: {}, added: [], notes: [], answers: [], selectedMoveType: null, chatMessages: [], pendingProposal: null, choices: [] });
+const emptyDraft = (analysisId: string): ReviewDraft => ({ analysisId, step: 0, quantities: {}, added: [], notes: [], answers: [], selectedMoveType: null, chatMessages: [], pendingProposal: null, choices: [], conditionAnswers: [] });
 const storageKey = (moveId: string) => `jimssak-review-${moveId}`;
 export function navigateReview(path: AppRoute) {
   navigate(path);
@@ -36,7 +37,7 @@ function loadDraft(moveId: string, analysisId: string): ReviewDraft {
   try {
     const saved = sessionStorage.getItem(storageKey(moveId));
     const draft = saved ? JSON.parse(saved) as ReviewDraft : null;
-    if (draft?.analysisId === analysisId) return { ...draft, answers: draft.answers ?? draft.notes.map(note => ({ step: note.step, text: note.text })), selectedMoveType: draft.selectedMoveType ?? null, chatMessages: draft.chatMessages ?? [], pendingProposal: draft.pendingProposal ?? null, choices: draft.choices ?? [] };
+    if (draft?.analysisId === analysisId) return { ...draft, answers: draft.answers ?? draft.notes.map(note => ({ step: note.step, text: note.text })), selectedMoveType: draft.selectedMoveType ?? null, chatMessages: draft.chatMessages ?? [], pendingProposal: draft.pendingProposal ?? null, choices: draft.choices ?? [], conditionAnswers: draft.conditionAnswers ?? [] };
   } catch { /* Damaged browser data is discarded. */ }
   return emptyDraft(analysisId);
 }
