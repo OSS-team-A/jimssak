@@ -264,7 +264,7 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .time-tip-button img { display: block; width: 22.2px; height: 22.2px; }
 .time-tip-content { position: fixed; z-index: 12; width: min(306px, calc(100vw - 48px)); padding: 14px 16px; border-radius: 16px 16px 0 16px; background: #d2f5ee; color: #333d4b; font-size: 13px; line-height: 1.55; }
 .time-tip-content::after { content: ''; position: absolute; right: 0; bottom: -9px; width: 16px; height: 9px; background: #d2f5ee; clip-path: polygon(0 0, 100% 0, 100% 100%); }
-.move-sheet-actions { flex: none; padding: 0 24px max(55px, env(safe-area-inset-bottom)); background: #fff; }
+.move-sheet-actions { flex: none; padding: 0 24px max(16px, env(safe-area-inset-bottom)); background: #fff; }
 .move-sheet-actions .button { width: 100%; min-height: 52px; border-radius: 16px; background: #20c5a1; color: #102f27; }
 .move-sheet-actions .button:disabled { background: #d8dee2; color: #fff; opacity: 1; }
 .calendar-head { display: flex; justify-content: space-between; align-items: center; height: 29px; margin-bottom: 6px; }
