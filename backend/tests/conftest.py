@@ -29,6 +29,8 @@ def no_real_api_keys(monkeypatch):
     # Developers turn on ANALYSIS_DEMO in backend/.env for frontend work; tests that need the
     # demo analyzer pass analysis_demo=True themselves.
     monkeypatch.setenv("ANALYSIS_DEMO", "false")
+    monkeypatch.setenv("OFFERS_DEMO", "false")
+    monkeypatch.setenv("VENDOR_API_KEY", "")
 
 
 @pytest.fixture(autouse=True)

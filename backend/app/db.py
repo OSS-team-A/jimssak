@@ -187,6 +187,61 @@ CREATE TABLE IF NOT EXISTS move_comparisons (
 );
 CREATE INDEX IF NOT EXISTS move_comparisons_move ON move_comparisons(move_id);
 CREATE INDEX IF NOT EXISTS move_comparisons_queue ON move_comparisons(status, created_at);
+-- SC-11: moving companies, requests for their offers, and the offers they send.
+CREATE TABLE IF NOT EXISTS vendors (
+    vendor_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    representative TEXT,
+    business_number TEXT,
+    phone TEXT,
+    address TEXT,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    -- Sample vendors of the demo mode, never real companies.
+    demo BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS offer_requests (
+    request_id TEXT PRIMARY KEY,
+    seq BIGINT GENERATED ALWAYS AS IDENTITY,
+    move_id TEXT NOT NULL REFERENCES moves(id) ON DELETE CASCADE,
+    -- The confirmed list and move conditions vendors are asked to quote for.
+    snapshot JSONB NOT NULL,
+    snapshot_hash TEXT NOT NULL,
+    idempotency_key TEXT,
+    closed BOOLEAN NOT NULL DEFAULT FALSE,
+    demo BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at BIGINT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    UNIQUE (move_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS offer_requests_move ON offer_requests(move_id);
+-- Every change to an offer is a new version; earlier versions are kept as sent.
+CREATE TABLE IF NOT EXISTS vendor_offers (
+    offer_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    request_id TEXT NOT NULL REFERENCES offer_requests(request_id) ON DELETE CASCADE,
+    vendor_id TEXT NOT NULL REFERENCES vendors(vendor_id),
+    status TEXT NOT NULL,
+    terms JSONB NOT NULL,
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (offer_id, version)
+);
+CREATE INDEX IF NOT EXISTS vendor_offers_request ON vendor_offers(request_id);
+-- Contract drafts are never edited in place: a change is a new version of the same draft.
+CREATE TABLE IF NOT EXISTS contract_drafts (
+    draft_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    move_id TEXT NOT NULL REFERENCES moves(id) ON DELETE CASCADE,
+    offer_id TEXT NOT NULL,
+    offer_version INTEGER NOT NULL,
+    content JSONB NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft',
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (draft_id, version),
+    FOREIGN KEY (offer_id, offer_version) REFERENCES vendor_offers(offer_id, version)
+);
+CREATE INDEX IF NOT EXISTS contract_drafts_move ON contract_drafts(move_id);
 -- Include successful analyses saved before editable inventories existed.
 INSERT INTO move_inventories (analysis_id, items)
 SELECT a.analysis_id, a.result_json::jsonb -> 'items' FROM move_analyses a

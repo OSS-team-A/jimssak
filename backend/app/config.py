@@ -63,6 +63,15 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr | None = None
     llm_model: str = ""
     llm_timeout_seconds: PositiveFloat = 30.0
+    # SC-11 vendor offers. Vendors (or the team, until vendors have their own screen) send
+    # offers through the internal API with this key; without it that API is off.
+    vendor_api_key: SecretStr | None = None
+    # An offer request stays open for vendors this long.
+    offer_request_hours: PositiveInt = 72
+    # Until real vendors take part: three sample vendors answer every request after a few
+    # seconds, marked demo. Off by default.
+    offers_demo: bool = False
+    offers_demo_seconds: PositiveFloat = 4.0
 
     @field_validator("media_dir")
     @classmethod
@@ -71,7 +80,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "address_search_api_key", "data_go_kr_service_key", "kakao_rest_api_key",
-        "analysis_worker_key", "llm_api_key", mode="before"
+        "analysis_worker_key", "llm_api_key", "vendor_api_key", mode="before"
     )
     @classmethod
     def blank_key_is_missing(cls, key: object) -> object:
