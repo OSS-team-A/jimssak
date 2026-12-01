@@ -519,10 +519,12 @@ export function ChatPage() {
           {mockOffers.map(offer => <button type="button" key={offer.id} className={`review-offer-option${draft.selectedOfferId === offer.id ? ' selected' : ''}`} aria-pressed={draft.selectedOfferId === offer.id} onClick={() => updateDraft(current => ({ ...current, selectedOfferId: offer.id }))}>
             <span><strong>{offer.companyName}</strong><b>{Math.round(offer.amountKrw / 10000)}만원</b></span>
             <small>시연용 제안 · 최종 금액 확정 전</small>
-            <span className="review-offer-row"><strong>이사 유형</strong>　{offer.moveType === 'standard' ? '일반 이사' : offer.moveType === 'semi' ? '반포장 이사' : '포장 이사'}</span>
-            <span className="review-offer-row"><strong>포함 작업</strong>　{offer.includedWork}</span>
-            <span className="review-offer-row"><strong>직접 할 일</strong>　{offer.customerWork}</span>
-            <span className="review-offer-row"><strong>추가 확인</strong>　{offer.extraCheck}</span>
+            <span className="review-offer-details">
+              <strong>이사 유형</strong><span>{offer.moveType === 'standard' ? '일반 이사' : offer.moveType === 'semi' ? '반포장 이사' : '포장 이사'}</span>
+              <strong>포함 작업</strong><span>{offer.includedWork}</span>
+              <strong>직접 할 일</strong><span>{offer.customerWork}</span>
+              <strong>추가 확인</strong><span>{offer.extraCheck}</span>
+            </span>
           </button>)}
           <p>추후 분쟁에 대비할 수 있도록, 업체와 합의할 내용을 계약서 초안으로 정리해 보세요.</p>
         </div>

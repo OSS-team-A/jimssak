@@ -469,8 +469,8 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .review-offer-option > span:first-child { display: flex; justify-content: space-between; gap: 10px; color: #333d4b; font-size: 16px; font-weight: 700; line-height: 23px; }
 .review-offer-option > span:first-child b { color: #20c5a1; }
 .review-offer-option small { color: #6b7684; font-size: 13px; line-height: 19px; }
-.review-offer-row { color: #6b7684; font-size: 13px; line-height: 19px; }
-.review-offer-row strong { font-size: 14px; font-weight: 700; }
+.review-offer-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; column-gap: 12px; row-gap: 7px; color: #6b7684; font-size: 13px; line-height: 19px; }
+.review-offer-details strong { font-size: 14px; font-weight: 700; }
 .review-offer-card > p:last-child { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e8ebee; color: #8b95a1; font-size: 12px; line-height: 18px; }
 .review-estimate-turn > .button[aria-disabled="true"], .review-result-body > .button[aria-disabled="true"] { opacity: .55; cursor: help; }
 .review-result-bottom { width: 100%; }
