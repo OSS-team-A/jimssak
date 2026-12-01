@@ -408,7 +408,7 @@ def prepare_move_update(
     # External calls can be slow and are retried, so they all run at the same time.
     with ThreadPoolExecutor(max_workers=4) as pool:
         pending = {
-            role: pool.submit(_look_up, register, place, known.get(role))
+            role: pool.submit(_look_up, register, place, known.get(role), current.get(role))
             for role, place in sent_places.items() if place is not None
         }
         route_future = pool.submit(_find_route, router, *route_job) if route_job else None
@@ -512,10 +512,17 @@ def _route_section(route: RouteRecord | None) -> RouteSection:
 
 
 def _look_up(
-    register: BuildingRegister, place: PlaceInput, known: LookupRecord | None
+    register: BuildingRegister, place: PlaceInput, known: LookupRecord | None,
+    current: PlaceRecord | None = None,
 ) -> LookupRecord:
     """Find the user's building, calling the register only for a lot not read before."""
     if place.adm_cd is None or place.lot_main is None:
+        # GET /moves does not expose the original lot code. Preserve its lookup when
+        # the client updates only the elevator or ladder for the same building.
+        if (known is not None and current is not None
+                and place.road_address == current.road_address
+                and place.detail_address == current.detail_address):
+            return known
         return LookupRecord(status="not_requested")
     lot = LotCode(place.adm_cd, place.mountain, place.lot_main, place.lot_sub)
     codes = {"adm_cd": lot.adm_cd, "mountain": lot.mountain,

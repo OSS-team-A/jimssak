@@ -135,6 +135,19 @@ def test_user_answer_outranks_register(client, register, move):
     assert kept["building"]["ride_elevators"] == 3
 
 
+def test_condition_update_without_lot_code_keeps_building_lookup(client, register, move):
+    first = save(client, move, origin=TOEGYE_PLACE)["origin"]["value"]
+    # GET /moves exposes the address and detail, but not the original lot code.
+    updated = save(client, move, origin={
+        "road_address": first["road_address"], "detail_address": first["detail_address"],
+        "floor": first["floor"], "elevator": "unavailable", "ladder": "use",
+    })["origin"]["value"]
+    assert updated["building"]["status"] == "found"
+    assert updated["building"]["ride_elevators"] == 3
+    assert (updated["elevator"], updated["ladder_source"]) == ("unavailable", "user")
+    assert len(register.calls) == 1
+
+
 def test_failed_lookup_saves_and_retries_on_next_save(client, move):
     flaky = FakeRegister({("1114013800", 82, 1): TOEGYE}, fail_times=1)
     client.app.state.building_register = flaky

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { createMove, uploadAfterMoveVideo, uploadMoveVideo } from '../api/moves';
+import { createMove, getMove, uploadAfterMoveVideo, uploadMoveVideo } from '../api/moves';
 import { ApiError } from '../api/client';
 import { navigate, routes } from '../app/routes';
 import { BrandHeader } from '../components/common/BrandHeader';
@@ -94,6 +94,26 @@ export function CapturePage() {
     setScreen('review');
   }
 
+  async function ensureInitialMove() {
+    const previous = moveRef.current;
+    if (previous) {
+      try {
+        await getMove(previous.move_id, previous.guest_token);
+        return previous;
+      } catch (cause) {
+        if (!(cause instanceof ApiError && cause.status === 404)) throw cause;
+        // The stored guest move may have passed its inactivity deadline.
+        sessionStorage.removeItem(previous.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move');
+        moveRef.current = null;
+      }
+    }
+    const created = await createMove();
+    const fresh = { move_id: created.move_id, guest_token: created.guest_token ?? '' };
+    moveRef.current = fresh;
+    sessionStorage.setItem(fresh.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move', JSON.stringify(fresh));
+    return fresh;
+  }
+
   async function upload(file: File, continueAfterUpload = false) {
     setReviewFile(file);
     setScreen('status');
@@ -104,14 +124,8 @@ export function CapturePage() {
     streamRef.current = null;
     try {
       if (!acceptedVideo(file)) throw new Error('MP4 또는 MOV 영상만 업로드할 수 있어요.');
-      let move = moveRef.current;
-      if (afterMove && !move) throw new Error('이사 기록을 찾을 수 없어요. 나의 이사 기록에서 다시 시작해주세요.');
-      if (!move) {
-        const created = await createMove();
-        move = { move_id: created.move_id, guest_token: created.guest_token ?? '' };
-        moveRef.current = move;
-        sessionStorage.setItem(move.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move', JSON.stringify(move));
-      }
+      const move = afterMove ? moveRef.current : await ensureInitialMove();
+      if (!move) throw new Error('이사 기록을 찾을 수 없어요. 나의 이사 기록에서 다시 시작해주세요.');
       if (afterMove) await uploadAfterMoveVideo(move.move_id, move.guest_token, file);
       else await uploadMoveVideo(move.move_id, move.guest_token, file);
       sessionStorage.setItem(move.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move', JSON.stringify(move));
@@ -124,7 +138,11 @@ export function CapturePage() {
           : cause.status === 415 ? '영상 형식을 확인하지 못했어요. MP4·MOV로 다시 촬영해주세요.'
           : cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.'
           : '영상 업로드에 실패했어요. 연결 상태를 확인하고 다시 촬영해주세요.');
-        if (cause.status === 404) moveRef.current = null;
+        if (cause.status === 404 && !afterMove) {
+          const failedMove = moveRef.current;
+          if (failedMove) sessionStorage.removeItem(failedMove.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move');
+          moveRef.current = null;
+        }
         if (cause.status === 413 || cause.status === 415) setReviewFile(null);
       } else setError(cause instanceof Error ? cause.message : '영상 업로드에 실패했어요. 다시 촬영해주세요.');
     } finally {
@@ -143,13 +161,7 @@ export function CapturePage() {
     setUploading(true);
     setError('');
     try {
-      let move = moveRef.current;
-      if (!move) {
-        const created = await createMove();
-        move = { move_id: created.move_id, guest_token: created.guest_token ?? '' };
-        moveRef.current = move;
-        sessionStorage.setItem(move.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move', JSON.stringify(move));
-      }
+      const move = await ensureInitialMove();
       startInitialVideoUpload(move, reviewFile);
       navigate(routes.moveInfo);
     } catch (cause) {
