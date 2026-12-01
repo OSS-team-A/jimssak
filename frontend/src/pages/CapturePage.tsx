@@ -131,7 +131,7 @@ export function CapturePage() {
       sessionStorage.setItem(move.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move', JSON.stringify(move));
       setUploaded(true);
       showReview(file);
-      if (continueAfterUpload && afterMove) setError('이사 후 영상은 전송됐어요. 영상 비교 분석 API는 아직 연결되지 않았어요.');
+      if (continueAfterUpload && afterMove) navigate(routes.afterReview);
     } catch (cause) {
       if (cause instanceof ApiError) {
         setError(cause.status === 413 ? '영상 용량이 너무 커요. 짧게 다시 촬영해주세요.'
@@ -153,7 +153,7 @@ export function CapturePage() {
   async function continueFromReview() {
     if (!reviewFile || uploading) return;
     if (uploaded) {
-      if (afterMove) setError('이사 후 영상은 전송됐어요. 영상 비교 분석 API는 아직 연결되지 않았어요.');
+      if (afterMove) navigate(routes.afterReview);
       else navigate(routes.moveInfo);
       return;
     }
@@ -219,6 +219,7 @@ export function CapturePage() {
 
   return <main className="app-page capture-page">
     {screen === 'prep' && <div className="capture-prep">
+      <div className="capture-prep-content">
       <BrandHeader />
       <span className="capture-eyebrow">촬영 준비</span>
       <h1>방을 찍기 전에<br />이것만 확인해주세요</h1>
@@ -229,6 +230,7 @@ export function CapturePage() {
         <div className="capture-tip"><img className="capture-tip-icon" src={shoesIcon} alt="" /><div><strong>이동하며 방 전체를 촬영해 주세요</strong><p>천천히 이동하면서 방 구석구석 빠짐없이 담기도록<br/>충분히 촬영해 주세요.</p></div></div>
       </div>
       {error && <p role="alert">{error}</p>}
+      </div>
       <div className="capture-prep-actions"><Button onClick={() => void startCapture()}>촬영 시작하기</Button><Button variant="secondary" onClick={() => fileRef.current?.click()}>영상 업로드하기</Button></div>
       <input ref={fileRef} type="file" accept=".mp4,.mov,video/mp4,video/quicktime" onChange={chooseFile} hidden aria-label="MP4 또는 MOV 영상 선택" />
       {permissionOpen && <div className="capture-permission-backdrop" onClick={() => setPermissionOpen(false)}>
