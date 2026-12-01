@@ -259,8 +259,8 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .move-sheet h3 { margin: 25px 0 12px; font-size: 15px; }
 .time-heading { position: relative; display: flex; align-items: center; justify-content: space-between; margin-top: 38px; }
 .time-heading h3 { margin: 0; }
-.time-tip-button { min-width: 52px; min-height: 32px; padding: 2px 10px; border-radius: 25px; background: #20c5a1; color: #102f27; font-size: 13px; font-weight: 600; }
-.time-tip-button[aria-expanded="true"] { background: #d8dee4; color: #333d4b; }
+.time-tip-button { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border-radius: 50%; background: transparent; }
+.time-tip-button img { display: block; width: 22.2px; height: 22.2px; }
 .time-tip-content { position: fixed; z-index: 12; width: min(306px, calc(100vw - 48px)); padding: 14px 16px; border-radius: 16px 16px 0 16px; background: #d2f5ee; color: #333d4b; font-size: 13px; line-height: 1.55; }
 .time-tip-content::after { content: ''; position: absolute; right: 0; bottom: -9px; width: 16px; height: 9px; background: #d2f5ee; clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .move-sheet-actions { flex: none; padding: 0 24px max(55px, env(safe-area-inset-bottom)); background: #fff; }
@@ -271,6 +271,9 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; gap: 4px 0; }
 .calendar-grid span { color: #8b95a1; height: 36px; display: grid; place-items: center; font-size: 14px; }
 .calendar-grid button { background: #fff; color: #333d4b; height: 36px; padding: 0; border-radius: 24px; }
+.calendar-grid button.is-today { height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.calendar-grid button.is-today img { display: block; width: 6px; height: 6px; }
+.calendar-grid button.is-today.selected img { filter: brightness(0) invert(1); }
 .calendar-grid button:disabled { color: #c3c9ce; cursor: not-allowed; }
 .time-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px 14px; margin-top: 12px; }
 .time-options button { background: #f4f5f7; color: #4e5968; height: 44px; padding: 0 4px; font-size: 13px; }

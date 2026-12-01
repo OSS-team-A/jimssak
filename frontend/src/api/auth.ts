@@ -36,10 +36,10 @@ export const logout = async () => {
   try { await apiRequest<void>('/api/v1/auth/logout', { method: 'POST' }); }
   finally { clearSession(); }
 };
-export const signup = (email: string, password: string) =>
+export const signup = (email: string, password: string, name: string, phoneNumber: string) =>
   apiRequest<{ id: number; email: string }>('/api/v1/auth/signup', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, name: name.trim(), phone_number: phoneNumber.trim() || null }),
   });
 export const login = (email: string, password: string) =>
   apiRequest<Session>('/api/v1/auth/login', {
