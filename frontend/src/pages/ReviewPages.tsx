@@ -126,8 +126,9 @@ function EstimateConversation({ total, selected, pdfEnabled, onSelect, onPdf }: 
     if (!estimate) return estimateLoading ? '계산 중' : '비용 확인 전';
     const prices = [estimate.ajd[type], estimate.yes2404[type]];
     const min = Math.min(...prices); const max = Math.max(...prices);
-    const won = (value: number) => `${Math.round(value / 10000)}만원`;
-    return min === max ? `약 ${won(min)}` : `약 ${won(min)}~${won(max)}`;
+    const lowerWon = `${Math.floor(min / 10000)}만원`;
+    const upperWon = `${Math.ceil(max / 10000)}만원`;
+    return lowerWon === upperWon ? `약 ${lowerWon}` : `약 ${lowerWon}~${upperWon}`;
   };
   return <>
     <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
