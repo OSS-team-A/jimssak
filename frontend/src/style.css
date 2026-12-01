@@ -349,6 +349,7 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .review-footer-tabs button:last-child { color: #8b95a1; }
 .review-footer-tabs button.review-pdf-ready { color: #fb7100; }
 .review-footer-tabs button:disabled { opacity: 1; cursor: not-allowed; }
+.review-footer-tabs button[aria-disabled="true"] { cursor: help; }
 .review-footer-tabs img { display: block; flex: none; }
 .review-chat-footer > p { display: none; }
 .review-chat-input { height: 54px; display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-radius: 28px; background: #f4f5f7; }
@@ -442,6 +443,7 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .review-result-help { margin: 16px 0; padding: 16px; border-radius: 18px; background: #f7f8fa; }
 .review-result-help strong { color: #202b3d; font-size: 14px; }
 .review-result-help p { margin-top: 10px; color: #6b788c; font-size: 12px; line-height: 18px; }
+.review-estimate-turn > .button[aria-disabled="true"], .review-result-body > .button[aria-disabled="true"] { opacity: .55; cursor: help; }
 .review-result-bottom { width: 100%; }
 .review-text-button { width: 100%; margin-top: 12px; background: white; color: #8b95a1; font-size: 13px; }
 

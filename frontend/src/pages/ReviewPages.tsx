@@ -29,6 +29,16 @@ const questions = [
   { title: '이사할 때 알아두면 좋을 점이 있나요?', description: '무거운 물품이나 트럭 진입 제한, 짐을 빼는 날과 받는 날이 다른 경우를 알려주세요.', example: '“침대가 돌침대예요. 짐을 빼고 이틀 뒤에 받아야 해요.”', skip: '특이사항 없어요' },
 ];
 const demoNotice = '서버에서 제공한 예시 목록이에요. 실제 촬영한 물품과 다를 수 있어요.';
+type PdfNoticeState = { kind: 'success' | 'error' | 'unavailable'; message?: string };
+
+function pdfUnavailableReason(ready: boolean, demo: boolean, inventory: Inventory | null, total: number, selected: ReviewDraft['selectedMoveType'] | undefined, estimateStep: boolean) {
+  if (!ready) return '영상 분석 결과와 이삿짐 목록이 준비되면 명세서를 받을 수 있어요.';
+  if (demo) return '현재 목록은 예시 데이터예요. 실제 영상 분석 결과가 준비되면 명세서를 받을 수 있어요.';
+  if (total === 0) return '이삿짐 목록에 물품을 추가하고 목록을 확인하면 명세서를 받을 수 있어요.';
+  if (inventory?.status !== 'confirmed' || !estimateStep) return '이삿짐 목록과 이사 조건을 확인하고 예상 비용을 비교하면 명세서를 받을 수 있어요.';
+  if (!selected) return '이사 유형을 선택하면 명세서를 받을 수 있어요.';
+  return '명세서를 아직 받을 수 없어요. 잠시 후 다시 시도해주세요.';
+}
 
 const hasSizeInMessage = (message: string) => /\d+(?:\.\d+)?\s*(?:mm|cm|인치|inch)|\d+(?:\.\d+)?\s*[x×*]\s*\d+|(?:가로|세로|깊이|높이)\s*\d+/i.test(message);
 const isAddOnlyProposal = (reply: ChatReply) => Boolean(reply.proposal_id && reply.summary.length)
@@ -72,15 +82,15 @@ export function ChatFooter({ canDownload, onPdf, result = false, onInventory }: 
   return <div className="review-chat-footer">
     <div className="review-footer-tabs">
       <button type="button" onClick={onInventory ?? (() => navigateReview(routes.inventory))}><img src={listIcon} alt="" />{result ? '이사전 확정 목록 열기' : '이삿짐 목록 보러가기'}</button>
-      <button type="button" className={canDownload ? 'review-pdf-ready' : ''} onClick={onPdf} disabled={!canDownload}><img src={canDownload ? activeDownloadIcon : downloadIcon} alt="" />이삿짐 명세서 PDF 받기</button>
+      <button type="button" className={canDownload ? 'review-pdf-ready' : ''} onClick={onPdf} aria-disabled={!canDownload}><img src={canDownload ? activeDownloadIcon : downloadIcon} alt="" />이삿짐 명세서 PDF 받기</button>
     </div>
   </div>;
 }
 
-export function PdfNotice({ guest, error, onClose }: { guest: boolean; error: string; onClose: () => void }) {
+export function PdfNotice({ guest, notice, onClose }: { guest: boolean; notice: PdfNoticeState; onClose: () => void }) {
   return <div className="review-dialog-backdrop" onClick={onClose}><div className="review-dialog review-pdf-dialog" role="dialog" aria-modal="true" aria-labelledby="review-pdf-title" onClick={event => event.stopPropagation()}>
-    <h2 id="review-pdf-title">{error ? '명세서를 만들지 못했어요' : '이삿짐 명세서를 받았어요'}</h2>
-    <p>{error || (guest ? <>업체에 보내 견적을 문의해보세요.<br />이사 후에도 확인하려면 로그인해 이사 기록을 저장해 주세요.</> : <>명세서를 업체에 보내 견적을 문의해보세요.<br />이사 후에는 나의 이사 기록에서 물품을 확인할 수 있어요.</>)}</p>
+    <h2 id="review-pdf-title">{notice.kind === 'unavailable' ? '명세서를 아직 받을 수 없어요' : notice.kind === 'error' ? '명세서를 만들지 못했어요' : '이삿짐 명세서를 받았어요'}</h2>
+    <p>{notice.kind !== 'success' ? notice.message : (guest ? <>업체에 보내 견적을 문의해보세요.<br />이사 후에도 확인하려면 로그인해 이사 기록을 저장해 주세요.</> : <>명세서를 업체에 보내 견적을 문의해보세요.<br />이사 후에는 나의 이사 기록에서 물품을 확인할 수 있어요.</>)}</p>
     <button type="button" onClick={onClose}>확인</button>
   </div></div>;
 }
@@ -134,7 +144,7 @@ function EstimateConversation({ total, selected, pdfEnabled, onSelect, onPdf }: 
       {estimateError && <p className="review-local-note" role="alert">{estimateError} <button type="button" onClick={() => setRetryEstimate(count => count + 1)}>다시 시도하기</button></p>}
     </div>
     <div className="review-result-help"><strong>같은 짐을 다시 입력하지 않아도 돼요</strong><p>확인한 명세서를 내려받아 여러 업체에 전달하고 실제 금액을 문의하세요.</p></div>
-    <Button disabled={!pdfEnabled} onClick={onPdf}>이삿짐 명세서 PDF 받기</Button>
+    <Button aria-disabled={!pdfEnabled} onClick={onPdf}>이삿짐 명세서 PDF 받기</Button>
     <button className="review-text-button" type="button" onClick={openHistoryFromChat}>나의 이사 기록에서 이사 완료하기↗︎</button>
   </>;
 }
@@ -145,7 +155,7 @@ export function ChatPage() {
   const [pendingText, setPendingText] = useState('');
   const [chatError, setChatError] = useState('');
   const [sending, setSending] = useState(false);
-  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
+  const [pdfNotice, setPdfNotice] = useState<PdfNoticeState | null>(null);
   const [animatedReplyKey, setAnimatedReplyKey] = useState<string | null>(null);
   const [delayedStep, setDelayedStep] = useState<number | null>(null);
   const [moveSnapshot, setMoveSnapshot] = useState<MoveSnapshot | null>(null);
@@ -191,11 +201,14 @@ export function ChatPage() {
   }
 
   async function onPdf() {
-    if (!move || !draft || !canDownload) return;
+    if (!move || !draft || !canDownload) {
+      setPdfNotice({ kind: 'unavailable', message: pdfUnavailableReason(ready, !!analysis?.demo, inventory, total, draft?.selectedMoveType, step === 5) });
+      return;
+    }
     try {
       await downloadReviewPdf({ moveId: move.move_id, guestToken: move.guest_token, draft, items, added });
-      setPdfNotice('');
-    } catch (cause) { setPdfNotice(cause instanceof Error ? cause.message : '잠시 후 다시 시도해주세요.'); }
+      setPdfNotice({ kind: 'success' });
+    } catch (cause) { setPdfNotice({ kind: 'error', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해주세요.' }); }
   }
 
   useEffect(() => {
@@ -424,7 +437,7 @@ export function ChatPage() {
       </form>
       <p>문서는 목록과 이사 조건을 확인한 뒤 만들 수 있어요</p>
     </div>
-    {pdfNotice !== null && <PdfNotice guest={!!move?.guest_token} error={pdfNotice} onClose={() => setPdfNotice(null)} />}
+    {pdfNotice !== null && <PdfNotice guest={!!move?.guest_token} notice={pdfNotice} onClose={() => setPdfNotice(null)} />}
   </main>;
 }
 
@@ -479,15 +492,18 @@ export function InventoryPage() {
 
 export function ResultPage() {
   const { move, analysis, inventory, draft, loading, error, total, items, added, updateDraft, retry } = useReview();
-  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
+  const [pdfNotice, setPdfNotice] = useState<PdfNoticeState | null>(null);
   const ready = analysis?.status === 'completed' && !!draft;
   const canDownload = ready && !analysis?.demo && inventory?.status === 'confirmed' && total > 0 && !!draft.selectedMoveType;
   async function onPdf() {
-    if (!move || !draft || !canDownload) return;
+    if (!move || !draft || !canDownload) {
+      setPdfNotice({ kind: 'unavailable', message: pdfUnavailableReason(ready, !!analysis?.demo, inventory, total, draft?.selectedMoveType, true) });
+      return;
+    }
     try {
       await downloadReviewPdf({ moveId: move.move_id, guestToken: move.guest_token, draft, items, added });
-      setPdfNotice('');
-    } catch (cause) { setPdfNotice(cause instanceof Error ? cause.message : '잠시 후 다시 시도해주세요.'); }
+      setPdfNotice({ kind: 'success' });
+    } catch (cause) { setPdfNotice({ kind: 'error', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해주세요.' }); }
   }
   return <main className="app-page review-result-page"><BrandHeader />
     {ready ? <div className="review-result-body">
@@ -499,6 +515,6 @@ export function ResultPage() {
       <div className="review-chat-input"><span>수정할 내용을 알려주세요</span><button type="button" onClick={() => navigateReview(routes.chat)} aria-label="채팅으로 돌아가기"><img src={sendIcon} alt="" /></button></div>
       <p>문서는 목록과 이사 조건을 확인한 뒤 만들 수 있어요</p>
     </div>
-    {pdfNotice !== null && <PdfNotice guest={!!move?.guest_token} error={pdfNotice} onClose={() => setPdfNotice(null)} />}
+    {pdfNotice !== null && <PdfNotice guest={!!move?.guest_token} notice={pdfNotice} onClose={() => setPdfNotice(null)} />}
   </main>;
 }
