@@ -142,7 +142,7 @@ function EstimateConversation({ total, selected, pdfEnabled, onSelect, onPdf }: 
       ] as const).map(option => <button type="button" key={option.id} className={`review-move-option${selected === option.id ? ' selected' : ''}`} aria-pressed={selected === option.id} onClick={() => onSelect(option.id)}>
         <span><strong>{option.name}</strong><b>{priceRange(option.priceKey)}</b></span><small>{option.description}</small>
       </button>)}
-      <p>{estimate ? '화면의 금액은 데모 예상가예요. 실제 비용은 업체 제안에 따라 달라져요.' : '실제 비용은 이사업체와 확인해주세요.'}</p>
+      <p>{estimate ? '아정당·예스2404의 공개 요금표를 참고해 계산한 데모 예상가예요. 실제 견적은 업체에 확인해 주세요.' : '실제 비용은 이사업체와 확인해주세요.'}</p>
       {estimateError && <p className="review-local-note" role="alert">{estimateError} <button type="button" onClick={() => setRetryEstimate(count => count + 1)}>다시 시도하기</button></p>}
     </div>
     <div className="review-result-help"><strong>같은 짐을 다시 입력하지 않아도 돼요</strong><p>확인한 명세서를 내려받아 여러 업체에 전달하고 실제 금액을 문의하세요.</p></div>
