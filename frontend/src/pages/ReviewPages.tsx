@@ -5,11 +5,14 @@ import { InventoryDeleteDialog } from '../components/common/InventoryDeleteDialo
 import { getAnalysisPhoto, getMove, updateMove } from '../api/moves';
 import { applyMoveChat, sendMoveChat, type ChatReply } from '../api/chat';
 import { createMoveEstimate, type EstimateCards, type MoveEstimate } from '../api/estimates';
+import { hasSession } from '../api/auth';
 import { ApiError } from '../api/client';
 import { navigate, openHistoryFromChat, routes } from '../app/routes';
 import { navigateReview, useReview, type ReviewDraft } from '../features/review';
 import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
 import { downloadReviewPdf } from '../features/reviewPdf';
+import { downloadContractPdf } from '../features/contractPdf';
+import { mockOffers } from '../features/mockOffers';
 import { nextMoveCondition, placeForConditionPatch, type ConditionAnswer } from '../features/moveConditionAdapter';
 import type { Inventory, MoveSnapshot } from '../types/move';
 import chatAvatar from '../assets/chat-avatar.svg';
@@ -17,6 +20,7 @@ import listIcon from '../assets/chat-list.svg';
 import sendIcon from '../assets/chat-send.svg';
 import downloadIcon from '../assets/chat-download.svg';
 import activeDownloadIcon from '../assets/chat-download-active.svg';
+import contractIcon from '../assets/chat-contract.svg';
 import chevronIcon from '../assets/chat-chevron.svg';
 import rowChevronIcon from '../assets/chat-row-chevron.svg';
 import inventoryCloseIcon from '../assets/inventory-close.svg';
@@ -79,11 +83,12 @@ function InventorySummaryCard({ inventory, onOpen }: { inventory: Inventory | nu
   </button>;
 }
 
-export function ChatFooter({ canDownload, onPdf, result = false, onInventory }: { canDownload: boolean; onPdf: () => void; result?: boolean; onInventory?: () => void }) {
+export function ChatFooter({ canDownload, onPdf, onInventory, onContract, contractReady = false }: { canDownload: boolean; onPdf: () => void; result?: boolean; onInventory?: () => void; onContract?: () => void; contractReady?: boolean }) {
   return <div className="review-chat-footer">
     <div className="review-footer-tabs">
-      <button type="button" onClick={onInventory ?? (() => navigateReview(routes.inventory))}><img src={listIcon} alt="" />{result ? '이사전 확정 목록 열기' : '이삿짐 목록 보러가기'}</button>
+      <button type="button" className="review-footer-inventory" onClick={onInventory ?? (() => navigateReview(routes.inventory))}><img src={listIcon} alt="" />이삿짐 목록 보러가기</button>
       <button type="button" className={canDownload ? 'review-pdf-ready' : ''} onClick={onPdf} aria-disabled={!canDownload}><img src={canDownload ? activeDownloadIcon : downloadIcon} alt="" />이삿짐 명세서 PDF 받기</button>
+      <button type="button" className={contractReady ? 'review-contract-ready' : ''} onClick={onContract} aria-disabled={!contractReady}><img src={contractIcon} className="review-contract-icon" alt="" />업체 계약서 초안 받기</button>
     </div>
   </div>;
 }
@@ -92,6 +97,15 @@ export function PdfNotice({ guest, notice, onClose }: { guest: boolean; notice: 
   return <div className="review-dialog-backdrop" onClick={onClose}><div className="review-dialog review-pdf-dialog" role="dialog" aria-modal="true" aria-labelledby="review-pdf-title" onClick={event => event.stopPropagation()}>
     <h2 id="review-pdf-title">{notice.kind === 'unavailable' ? '명세서를 아직 받을 수 없어요' : notice.kind === 'error' ? '명세서를 만들지 못했어요' : '이삿짐 명세서를 받았어요'}</h2>
     <p>{notice.kind !== 'success' ? notice.message : (guest ? <>업체에 보내 견적을 문의해보세요.<br />이사 후에도 확인하려면 로그인해 이사 기록을 저장해 주세요.</> : <>명세서를 업체에 보내 견적을 문의해보세요.<br />이사 후에는 나의 이사 기록에서 물품을 확인할 수 있어요.</>)}</p>
+    <button type="button" onClick={onClose}>확인</button>
+  </div></div>;
+}
+
+function ContractNotice({ notice, onClose }: { notice: PdfNoticeState; onClose: () => void }) {
+  const title = notice.kind === 'success' ? '계약서 초안이 도착했어요' : notice.kind === 'error' ? '계약서 초안을 만들지 못했어요' : '계약서 초안을 아직 받을 수 없어요';
+  return <div className="review-dialog-backdrop" onClick={onClose}><div className="review-dialog review-pdf-dialog" role="dialog" aria-modal="true" aria-labelledby="contract-notice-title" onClick={event => event.stopPropagation()}>
+    <h2 id="contract-notice-title">{title}</h2>
+    <p>{notice.kind === 'success' ? hasSession() ? '계약 내용을 검토하고 필요한 부분을 수정해 주세요. 변경한 내용은 업체와 함께 확인해 주세요.' : '계약 내용을 확인하고, 수정이 필요한 부분은 업체와 협의해 주세요. 이사 후에도 확인하려면 로그인해 이사 기록을 저장해 주세요.' : notice.message}</p>
     <button type="button" onClick={onClose}>확인</button>
   </div></div>;
 }
@@ -142,12 +156,11 @@ function EstimateConversation({ total, selected, pdfEnabled, onSelect, onPdf }: 
       ] as const).map(option => <button type="button" key={option.id} className={`review-move-option${selected === option.id ? ' selected' : ''}`} aria-pressed={selected === option.id} onClick={() => onSelect(option.id)}>
         <span><strong>{option.name}</strong><b>{priceRange(option.priceKey)}</b></span><small>{option.description}</small>
       </button>)}
-      <p>{estimate ? '아정당·예스2404의 공개 요금표를 참고해 계산한 데모 예상가예요. 실제 견적은 업체에 확인해 주세요.' : '실제 비용은 이사업체와 확인해주세요.'}</p>
+      <p>{estimate ? '아정당·예스2404의 공개 요금표를 참고해 계산한 이사 유형별 견적 예상가예요. 실제 견적은 업체에 확인해 주세요.' : '실제 비용은 이사업체와 확인해주세요.'}</p>
       {estimateError && <p className="review-local-note" role="alert">{estimateError} <button type="button" onClick={() => setRetryEstimate(count => count + 1)}>다시 시도하기</button></p>}
     </div>
     <div className="review-result-help"><strong>같은 짐을 다시 입력하지 않아도 돼요</strong><p>확인한 명세서를 내려받아 여러 업체에 전달하고 실제 금액을 문의하세요.</p></div>
     <Button aria-disabled={!pdfEnabled} onClick={onPdf}>이삿짐 명세서 PDF 받기</Button>
-    <button className="review-text-button" type="button" onClick={openHistoryFromChat}>나의 이사 기록에서 이사 완료하기↗︎</button>
   </>;
 }
 
@@ -158,6 +171,7 @@ export function ChatPage() {
   const [chatError, setChatError] = useState('');
   const [sending, setSending] = useState(false);
   const [pdfNotice, setPdfNotice] = useState<PdfNoticeState | null>(null);
+  const [contractNotice, setContractNotice] = useState<PdfNoticeState | null>(null);
   const [animatedReplyKey, setAnimatedReplyKey] = useState<string | null>(null);
   const [delayedStep, setDelayedStep] = useState<number | null>(null);
   const [moveSnapshot, setMoveSnapshot] = useState<MoveSnapshot | null>(null);
@@ -165,9 +179,9 @@ export function ChatPage() {
   const [conditionError, setConditionError] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const hasScrolledRef = useRef(false);
-  const step = Math.min(draft?.step ?? 0, 5);
+  const step = Math.min(draft?.step ?? 0, 7);
   const ready = analysis?.status === 'completed' && !!draft;
-  const canDownload = ready && !analysis?.demo && inventory?.status === 'confirmed' && total > 0 && step === 5 && !!draft.selectedMoveType;
+  const canDownload = ready && !analysis?.demo && inventory?.status === 'confirmed' && total > 0 && step >= 5 && !!draft.selectedMoveType;
   const condition = moveSnapshot && draft ? nextMoveCondition(moveSnapshot, draft.conditionAnswers ?? []) : null;
 
   useEffect(() => {
@@ -204,13 +218,30 @@ export function ChatPage() {
 
   async function onPdf() {
     if (!move || !draft || !canDownload) {
-      setPdfNotice({ kind: 'unavailable', message: pdfUnavailableReason(ready, !!analysis?.demo, inventory, total, draft?.selectedMoveType, step === 5) });
+      setPdfNotice({ kind: 'unavailable', message: pdfUnavailableReason(ready, !!analysis?.demo, inventory, total, draft?.selectedMoveType, step >= 5) });
       return;
     }
     try {
       await downloadReviewPdf({ moveId: move.move_id, guestToken: move.guest_token, draft, items, added });
       setPdfNotice({ kind: 'success' });
+      if (step < 6) {
+        setDelayedStep(6);
+        updateDraft(current => ({ ...current, pdfDownloaded: true, step: 6 }));
+      }
     } catch (cause) { setPdfNotice({ kind: 'error', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해주세요.' }); }
+  }
+
+  async function onContractPdf() {
+    if (!move || !draft?.pdfDownloaded || !draft.selectedOfferId) {
+      setContractNotice({ kind: 'unavailable', message: '명세서를 받은 뒤 업체 제안을 선택하면 계약서 초안을 받을 수 있어요.' });
+      return;
+    }
+    const offer = mockOffers.find(item => item.id === draft.selectedOfferId);
+    if (!offer) { setContractNotice({ kind: 'error', message: '선택한 업체를 찾지 못했어요. 다시 선택해 주세요.' }); return; }
+    try {
+      await downloadContractPdf(move.move_id, move.guest_token, offer);
+      setContractNotice({ kind: 'success' });
+    } catch (cause) { setContractNotice({ kind: 'error', message: cause instanceof Error ? cause.message : '계약서 초안을 만들지 못했어요.' }); }
   }
 
   useEffect(() => {
@@ -424,14 +455,42 @@ export function ChatPage() {
         {conditionError && <p className="review-local-note" role="alert">{conditionError} <button type="button" onClick={() => { if (move) void getMove(move.move_id, move.guest_token).then(setMoveSnapshot).then(() => setConditionError('')).catch(() => setConditionError('이사 조건을 불러오지 못했어요. 다시 시도해주세요.')); }}>다시 시도하기</button></p>}
         {chatExchange(4)}
       </section>}
-      {step === 5 && <section className="review-chat-turn review-estimate-turn" data-chat-step="5">
+      {step >= 5 && <section className="review-chat-turn review-estimate-turn" data-chat-step="5">
         <EstimateConversation total={total} selected={draft.selectedMoveType} pdfEnabled={canDownload} onSelect={type => updateDraft(current => ({ ...current, selectedMoveType: type }))} onPdf={onPdf} />
         {chatExchange(5)}
       </section>}
-      {step === 5 && draft.notes.filter(note => note.step === 5).map((note, index) => <div className="review-user-bubble" key={index}>{note.text}</div>)}
+      {step >= 5 && draft.notes.filter(note => note.step === 5).map((note, index) => <div className="review-user-bubble" key={index}>{note.text}</div>)}
+      {step >= 6 && <section className={`review-chat-turn review-document-turn${delayedStep === 6 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="6">
+        <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+        <h1>이삿짐 명세서를 받았어요</h1>
+        <p className="review-chat-intro">이 명세서를 바탕으로 이사업체의 제안을 비교해볼까요?</p>
+        {step === 6 && <Button onClick={() => { setDelayedStep(7); updateDraft(current => ({ ...current, offerRequested: true, step: 7 })); }}>업체 제안 받아보기</Button>}
+        {step >= 7 && <div className="review-user-bubble">업체 제안을 받아볼래요.</div>}
+        {chatExchange(6)}
+      </section>}
+      {step >= 7 && <section className={`review-chat-turn review-offer-turn${delayedStep === 7 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="7">
+        <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+        <h1>이사업체의 제안이 도착했어요.</h1>
+        <p className="review-chat-intro">업체별 견적과 조건을 비교하고,<br />계약서 초안을 발급할 업체를 선택해 주세요.</p>
+        <div className="review-offer-card"><strong>업체 목록</strong>
+          <p className="review-local-note" role="status">아래 제안은 기능 확인을 위한 시연용 예시예요. 실제 업체 견적이 아닙니다.</p>
+          {mockOffers.map(offer => <button type="button" key={offer.id} className={`review-offer-option${draft.selectedOfferId === offer.id ? ' selected' : ''}`} aria-pressed={draft.selectedOfferId === offer.id} onClick={() => updateDraft(current => ({ ...current, selectedOfferId: offer.id }))}>
+            <span><strong>{offer.companyName}</strong><b>{Math.round(offer.amountKrw / 10000)}만원</b></span>
+            <small>시연용 제안 · 최종 금액 확정 전</small>
+            <span>이사 유형　{offer.moveType === 'standard' ? '일반 이사' : offer.moveType === 'semi' ? '반포장 이사' : '포장 이사'}</span>
+            <span>포함 작업　{offer.includedWork}</span>
+            <span>직접 할 일　{offer.customerWork}</span>
+            <span>추가 확인　{offer.extraCheck}</span>
+          </button>)}
+          <p>추후 분쟁에 대비할 수 있도록, 업체와 합의할 내용을 계약서 초안으로 정리해 보세요.</p>
+        </div>
+        <Button aria-disabled={!draft.selectedOfferId} onClick={() => void onContractPdf()}>선택한 업체로 계약서 초안 받기</Button>
+        <button className="review-text-button" type="button" onClick={openHistoryFromChat}>나의 이사 기록에서 이사 완료하기↗︎</button>
+        {chatExchange(7)}
+      </section>}
     </div> : <ReviewGate loading={loading} error={error} hasMove={!!move} completed={analysis?.status === 'completed'} onRetry={retry} />}
     <div className="review-chat-bottom">
-      <ChatFooter canDownload={canDownload} onPdf={onPdf} result={step === 5} />
+      <ChatFooter canDownload={canDownload} onPdf={onPdf} result={step >= 5} onContract={() => void onContractPdf()} contractReady={step >= 7 && !!draft?.selectedOfferId} />
       {chatError && <p className="review-local-note" role="alert">{chatError} {chatError.includes('만료') && <button type="button" onClick={() => navigate(routes.login)}>로그인하기</button>}</p>}
       <form className="review-chat-input" onSubmit={send}>
         <input value={message} maxLength={1000} onChange={event => setMessage(event.target.value)} placeholder="수정할 내용을 알려주세요" aria-label="검토 내용" disabled={!ready || sending || !!draft?.pendingProposal} />
@@ -440,6 +499,7 @@ export function ChatPage() {
       <p>문서는 목록과 이사 조건을 확인한 뒤 만들 수 있어요</p>
     </div>
     {pdfNotice !== null && <PdfNotice guest={!!move?.guest_token} notice={pdfNotice} onClose={() => setPdfNotice(null)} />}
+    {contractNotice !== null && <ContractNotice notice={contractNotice} onClose={() => setContractNotice(null)} />}
   </main>;
 }
 
@@ -495,6 +555,7 @@ export function InventoryPage() {
 export function ResultPage() {
   const { move, analysis, inventory, draft, loading, error, total, items, added, updateDraft, retry } = useReview();
   const [pdfNotice, setPdfNotice] = useState<PdfNoticeState | null>(null);
+  const [contractNotice, setContractNotice] = useState<PdfNoticeState | null>(null);
   const ready = analysis?.status === 'completed' && !!draft;
   const canDownload = ready && !analysis?.demo && inventory?.status === 'confirmed' && total > 0 && !!draft.selectedMoveType;
   async function onPdf() {
@@ -505,6 +566,7 @@ export function ResultPage() {
     try {
       await downloadReviewPdf({ moveId: move.move_id, guestToken: move.guest_token, draft, items, added });
       setPdfNotice({ kind: 'success' });
+      updateDraft(current => ({ ...current, pdfDownloaded: true, step: Math.max(current.step, 6) }));
     } catch (cause) { setPdfNotice({ kind: 'error', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해주세요.' }); }
   }
   return <main className="app-page review-result-page"><BrandHeader />
@@ -513,10 +575,11 @@ export function ResultPage() {
       <EstimateConversation total={total} selected={draft.selectedMoveType} pdfEnabled={canDownload} onSelect={type => updateDraft(current => ({ ...current, selectedMoveType: type }))} onPdf={onPdf} />
     </div> : <ReviewGate loading={loading} error={error} hasMove={!!move} completed={analysis?.status === 'completed'} onRetry={retry} />}
     <div className="review-chat-bottom review-result-bottom">
-      <ChatFooter canDownload={canDownload} onPdf={onPdf} result />
+      <ChatFooter canDownload={canDownload} onPdf={onPdf} result onContract={() => setContractNotice({ kind: 'unavailable', message: '명세서를 받은 뒤 채팅에서 업체 제안을 선택하면 계약서 초안을 받을 수 있어요.' })} />
       <div className="review-chat-input"><span>수정할 내용을 알려주세요</span><button type="button" onClick={() => navigateReview(routes.chat)} aria-label="채팅으로 돌아가기"><img src={sendIcon} alt="" /></button></div>
       <p>문서는 목록과 이사 조건을 확인한 뒤 만들 수 있어요</p>
     </div>
     {pdfNotice !== null && <PdfNotice guest={!!move?.guest_token} notice={pdfNotice} onClose={() => setPdfNotice(null)} />}
+    {contractNotice !== null && <ContractNotice notice={contractNotice} onClose={() => setContractNotice(null)} />}
   </main>;
 }
