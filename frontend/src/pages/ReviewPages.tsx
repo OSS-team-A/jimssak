@@ -466,24 +466,33 @@ export function ChatPage() {
             {answer.field === 'elevator' ? answer.value === 'available' ? '엘리베이터가 있어요.' : answer.value === 'unavailable' ? '엘리베이터가 없어요.' : '아직 모르겠어요.' : answer.value === 'use' ? '사다리차를 사용할게요.' : '사다리차를 사용하지 않을게요.'}
           </div>
         </div>)}
-        {condition ? <>
-          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
-          <h1>{condition.side === 'origin' ? '출발지' : '도착지'}에 {condition.field === 'elevator' ? '엘리베이터가 있나요?' : '사다리차를 이용할까요?'}</h1>
-          <p className="review-chat-intro">{condition.field === 'elevator' ? '건물 정보를 확인하지 못했어요. 실제 승강기 유무를 알려주세요.' : '이사할 때 사다리차를 이용할지 알려주세요.'}</p>
-          <div className="review-chat-choices">
-            {(condition.field === 'elevator'
-              ? [['available', '엘리베이터 있어요'], ['unavailable', '엘리베이터 없어요'], ['unknown', '아직 모르겠어요']]
-              : [['use', '사다리차 사용할게요'], ['not_use', '사다리차 사용 안 할게요']]
-            ).map(([value, label]) => <button type="button" key={value} disabled={conditionBusy} onClick={() => void answerCondition(value)}>{label}</button>)}
-          </div>
-        </> : <>
-          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
-          <h1>이 내용으로 견적을 비교할까요?</h1>
-          <p className="review-chat-intro">확인한 이삿짐과 이사 조건을 바탕으로 이사 유형별 예상 비용을 비교해요. 실제 견적은 업체와 상담할 때 확인해주세요.</p>
-          <Button disabled={sending || !!draft.pendingProposal || !moveSnapshot || !!conditionError} onClick={() => { void confirmList().then(saved => { if (saved) updateDraft(current => ({ ...current, step: 5 })); }); }}>예상 비용 비교하기</Button>
-        </>}
-        {conditionError && <p className="review-local-note" role="alert">{conditionError} <button type="button" onClick={() => { if (move) void getMove(move.move_id, move.guest_token).then(setMoveSnapshot).then(() => setConditionError('')).catch(() => setConditionError('이사 조건을 불러오지 못했어요. 다시 시도해주세요.')); }}>다시 시도하기</button></p>}
-        {chatExchange(4)}
+        {(() => {
+          // 채팅을 주고받은 뒤에는 위의 질문에서 버튼을 빼고, 대화 아래에서 같은 질문을 다시 묻는다.
+          const step4Messages = draft.chatMessages.filter(entry => entry.step === 4);
+          const reask = step4Messages.at(-1)?.role === 'assistant' && !draft.pendingProposal && !sending && !awaitingAnswer(4);
+          const prompt = (actions: boolean) => condition ? <>
+            <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+            <h1>{condition.side === 'origin' ? '출발지' : '도착지'}에 {condition.field === 'elevator' ? '엘리베이터가 있나요?' : '사다리차를 이용할까요?'}</h1>
+            <p className="review-chat-intro">{condition.field === 'elevator' ? '건물 정보를 확인하지 못했어요. 실제 승강기 유무를 알려주세요.' : '이사할 때 사다리차를 이용할지 알려주세요.'}</p>
+            {actions && <div className="review-chat-choices">
+              {(condition.field === 'elevator'
+                ? [['available', '엘리베이터 있어요'], ['unavailable', '엘리베이터 없어요'], ['unknown', '아직 모르겠어요']]
+                : [['use', '사다리차 사용할게요'], ['not_use', '사다리차 사용 안 할게요']]
+              ).map(([value, label]) => <button type="button" key={value} disabled={conditionBusy} onClick={() => void answerCondition(value)}>{label}</button>)}
+            </div>}
+          </> : <>
+            <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+            <h1>이 내용으로 견적을 비교할까요?</h1>
+            <p className="review-chat-intro">확인한 이삿짐과 이사 조건을 바탕으로 이사 유형별 예상 비용을 비교해요. 실제 견적은 업체와 상담할 때 확인해주세요.</p>
+            {actions && <Button disabled={sending || !!draft.pendingProposal || !moveSnapshot || !!conditionError} onClick={() => { void confirmList().then(saved => { if (saved) updateDraft(current => ({ ...current, step: 5 })); }); }}>예상 비용 비교하기</Button>}
+          </>;
+          return <>
+            {prompt(step4Messages.length === 0)}
+            {conditionError && <p className="review-local-note" role="alert">{conditionError} <button type="button" onClick={() => { if (move) void getMove(move.move_id, move.guest_token).then(setMoveSnapshot).then(() => setConditionError('')).catch(() => setConditionError('이사 조건을 불러오지 못했어요. 다시 시도해주세요.')); }}>다시 시도하기</button></p>}
+            {chatExchange(4)}
+            {reask && <div className="review-chat-reask">{prompt(true)}</div>}
+          </>;
+        })()}
       </section>}
       {step >= 5 && <section className="review-chat-turn review-estimate-turn" data-chat-step="5">
         <EstimateConversation total={total} selected={draft.selectedMoveType} pdfEnabled={canDownload} onSelect={type => updateDraft(current => ({ ...current, selectedMoveType: type }))} onPdf={onPdf} />
