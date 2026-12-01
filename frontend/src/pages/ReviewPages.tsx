@@ -46,7 +46,9 @@ function pdfUnavailableReason(ready: boolean, demo: boolean, inventory: Inventor
 }
 
 const hasSizeInMessage = (message: string) => /\d+(?:\.\d+)?\s*(?:mm|cm|인치|inch)|\d+(?:\.\d+)?\s*[x×*]\s*\d+|(?:가로|세로|깊이|높이)\s*\d+/i.test(message);
-const isAddOnlyProposal = (reply: ChatReply) => Boolean(reply.proposal_id && reply.summary.length)
+const APPLY_PROPOSAL_TEXT = '이대로 반영해주세요.';
+const CANCEL_PROPOSAL_TEXT = '반영하지 않을래요.';
+const isAddOnlyProposal =(reply: ChatReply) => Boolean(reply.proposal_id && reply.summary.length)
   && reply.summary.every(line => /^.+\s\d+개 추가(?:\s*·.*)?$/.test(line));
 
 function InventoryPhoto({ path, label, guestToken }: { path: string | null; label: string; guestToken: string }) {
@@ -308,7 +310,7 @@ export function ChatPage() {
       if (advance && !proposalId && step <= 3 && (step > 0 || savedInventory)) setDelayedStep(step + 1);
       updateDraft(current => ({
         ...current,
-        chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: text }, { step: current.step, role: 'assistant', content: assistantMessage, ...(savedInventory ? { inventory: savedInventory } : {}) }],
+        chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: text }, { step: current.step, role: 'assistant', content: assistantMessage, ...(savedInventory ? { inventory: savedInventory } : {}), ...(proposalId ? { proposal: reply.summary } : {}) }],
         pendingProposal: proposalId ? { id: proposalId, summary: reply.summary, step: current.step } : null,
         choices,
         answers: advance && current.step >= 1 && current.step <= 3 ? [...current.answers, { step: current.step, text }] : current.answers,
@@ -328,15 +330,16 @@ export function ChatPage() {
   async function applyProposal() {
     if (!move || !draft?.pendingProposal || sending) return;
     setSending(true);
+    setPendingText(APPLY_PROPOSAL_TEXT);
     setChatError('');
     try {
       const applied = await applyMoveChat(move.move_id, move.guest_token, draft.pendingProposal.id);
-      setAnimatedReplyKey(`${draft.step}-${draft.chatMessages.filter(entry => entry.step === draft.step).length}`);
+      setAnimatedReplyKey(`${draft.step}-${draft.chatMessages.filter(entry => entry.step === draft.step).length + 1}`);
       if (applied.advance && step >= 1 && step <= 3) setDelayedStep(step + 1);
       setChatInventory(applied.inventory);
       updateDraft(current => ({
         ...current,
-        chatMessages: [...current.chatMessages, { step: current.step, role: 'assistant', content: applied.message }],
+        chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: APPLY_PROPOSAL_TEXT }, { step: current.step, role: 'assistant', content: applied.message }],
         pendingProposal: null,
         choices: applied.choices,
         answers: applied.advance && current.step <= 3 ? [...current.answers, { step: current.step, text: current.chatMessages.filter(entry => entry.step === current.step && entry.role === 'user').at(-1)?.content ?? '' }] : current.answers,
@@ -349,11 +352,16 @@ export function ChatPage() {
         void refreshInventory();
       }
       setChatError(cause instanceof ApiError ? cause.status === 409 ? '목록이 바뀌어 이 제안을 적용할 수 없어요. 내용을 다시 보내주세요.' : cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : cause.message : '변경 내용을 반영하지 못했어요. 다시 시도해주세요.');
-    } finally { setSending(false); }
+    } finally { setPendingText(''); setSending(false); }
   }
 
   function cancelProposal() {
-    updateDraft(current => ({ ...current, pendingProposal: null, choices: [] }));
+    updateDraft(current => ({
+      ...current,
+      chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: CANCEL_PROPOSAL_TEXT }],
+      pendingProposal: null,
+      choices: [],
+    }));
     if (step === 5) void confirmList();
   }
 
@@ -369,12 +377,20 @@ export function ChatPage() {
           <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
           <p className="review-chat-intro">{entry.content}</p>
           {entry.inventory && <InventorySummaryCard inventory={entry.inventory} onOpen={() => navigateReview(routes.inventory)} />}
-          {index === lastAssistantIndex && draft.pendingProposal?.step === questionStep && <div className="review-chat-proposal">
-            <strong>변경 내용을 확인해주세요</strong>
-            <ul>{draft.pendingProposal.summary.map((item, summaryIndex) => <li key={summaryIndex}>{item}</li>)}</ul>
-            <Button disabled={sending} onClick={() => void applyProposal()}>{sending ? '반영 중...' : '이대로 반영하기'}</Button>
-            <button className="review-text-button" type="button" disabled={sending} onClick={cancelProposal}>취소하기</button>
-          </div>}
+          {(() => {
+            const active = index === lastAssistantIndex && draft.pendingProposal?.step === questionStep;
+            const summary = entry.proposal ?? (active ? draft.pendingProposal?.summary : undefined);
+            return <>
+              {summary && summary.length > 0 && <div className="review-example review-chat-proposal">
+                <strong>변경사항</strong>
+                {summary.map((item, summaryIndex) => <p key={summaryIndex}>{item}</p>)}
+              </div>}
+              {active && !sending && <div className="review-chat-proposal-actions">
+                <Button onClick={() => void applyProposal()}>이대로 반영하기</Button>
+                <Button variant="secondary" onClick={cancelProposal}>취소하기</Button>
+              </div>}
+            </>;
+          })()}
           {index === lastAssistantIndex && draft.step === questionStep && !draft.pendingProposal && draft.choices.length > 0 && <div className="review-chat-choices">
             {draft.choices.map(choice => <button type="button" key={choice} disabled={sending} onClick={() => void sendChat(choice)}>{choice}</button>)}
           </div>}
