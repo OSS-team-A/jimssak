@@ -64,7 +64,7 @@ export function MoveInfoPage() {
     }).catch(cause => {
       if (cause instanceof ApiError && cause.status === 404) setMoveUnavailable(true);
       setError(cause instanceof ApiError && cause.status === 404
-        ? '이사 기록을 찾을 수 없어요. 영상을 다시 촬영해주세요.'
+        ? '이사 기록을 찾을 수 없어요. 새 이사를 시작해주세요.'
         : cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : '저장된 이사 정보를 불러오지 못했어요.');
     });
   }, [draftKey, hadDraft, move?.move_id, move?.guest_token]);
@@ -92,6 +92,14 @@ export function MoveInfoPage() {
   const monthDays = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const firstDay = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
 
+  function startNewMove() {
+    if (move) {
+      sessionStorage.removeItem(move.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move');
+      sessionStorage.removeItem(draftKey);
+    }
+    navigate(routes.capture);
+  }
+
   async function save() {
     if (!complete) return;
     if (!move) return;
@@ -106,7 +114,7 @@ export function MoveInfoPage() {
       setConfirm(true);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 404) setMoveUnavailable(true);
-      setError(cause instanceof ApiError && cause.status === 404 ? '이사 기록을 찾을 수 없어요. 영상을 다시 촬영해주세요.' : cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : cause instanceof ApiError && cause.status === 422 ? cause.message : '이사 정보를 저장하지 못했어요. 입력 내용을 확인하고 다시 시도해주세요.');
+      setError(cause instanceof ApiError && cause.status === 404 ? '이사 기록을 찾을 수 없어요. 새 이사를 시작해주세요.' : cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : cause instanceof ApiError && cause.status === 422 ? cause.message : '이사 정보를 저장하지 못했어요. 입력 내용을 확인하고 다시 시도해주세요.');
     }
     finally { setSaving(false); }
   }
@@ -126,7 +134,7 @@ export function MoveInfoPage() {
       if (cause instanceof ApiError && cause.status === 404) setMoveUnavailable(true);
       setError(cause instanceof ApiError && cause.status === 401
         ? '로그인이 만료됐어요. 다시 로그인해주세요.'
-        : cause instanceof ApiError && cause.status === 404 ? '이사 기록을 찾을 수 없어요. 영상을 다시 촬영해주세요.'
+        : cause instanceof ApiError && cause.status === 404 ? '이사 기록을 찾을 수 없어요. 새 이사를 시작해주세요.'
         : canRetryInitialVideoUpload() ? '영상을 업로드하지 못했어요. 다시 시도해주세요.'
         : cause instanceof Error ? cause.message : '영상을 업로드하지 못했어요. 다시 시도해주세요.');
     } finally { setFinishing(false); }
@@ -172,6 +180,7 @@ export function MoveInfoPage() {
         </button>
       </section>
       {error && <p className="form-error" role="alert">{error}</p>}
+      {moveUnavailable && <Button variant="secondary" onClick={startNewMove}>새 이사 시작하기</Button>}
       {error.includes('만료') && <Button variant="secondary" onClick={() => navigate(routes.login)}>로그인하기</Button>}
       <div className="move-actions"><Button disabled={!complete || saving || moveUnavailable} onClick={() => void save()}>{saving ? '저장 중...' : '저장하기'}</Button></div>
     </> : <>
@@ -187,6 +196,7 @@ export function MoveInfoPage() {
       </div>)}
       <div className="confirm-card confirm-card--schedule"><small>이사 날짜와 시간</small><strong>{draft.date.replaceAll('-', '. ')} · {Number(draft.time.slice(0, 2)) < 12 ? '오전' : '오후'} {Number(draft.time.slice(0, 2)) % 12 || 12}시</strong></div></div>
       {error && <p className="form-error" role="alert">{error}</p>}
+      {moveUnavailable && <Button variant="secondary" onClick={startNewMove}>새 이사 시작하기</Button>}
       {error.includes('만료') && <Button variant="secondary" onClick={() => navigate(routes.login)}>로그인하기</Button>}
       {error && !moveUnavailable && canRetryInitialVideoUpload() && <Button variant="secondary" onClick={() => {
         setError('');
