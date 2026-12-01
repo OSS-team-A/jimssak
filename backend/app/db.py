@@ -228,6 +228,20 @@ CREATE TABLE IF NOT EXISTS vendor_offers (
     PRIMARY KEY (offer_id, version)
 );
 CREATE INDEX IF NOT EXISTS vendor_offers_request ON vendor_offers(request_id);
+-- Contract drafts are never edited in place: a change is a new version of the same draft.
+CREATE TABLE IF NOT EXISTS contract_drafts (
+    draft_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    move_id TEXT NOT NULL REFERENCES moves(id) ON DELETE CASCADE,
+    offer_id TEXT NOT NULL,
+    offer_version INTEGER NOT NULL,
+    content JSONB NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft',
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (draft_id, version),
+    FOREIGN KEY (offer_id, offer_version) REFERENCES vendor_offers(offer_id, version)
+);
+CREATE INDEX IF NOT EXISTS contract_drafts_move ON contract_drafts(move_id);
 -- Include successful analyses saved before editable inventories existed.
 INSERT INTO move_inventories (analysis_id, items)
 SELECT a.analysis_id, a.result_json::jsonb -> 'items' FROM move_analyses a

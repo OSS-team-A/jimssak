@@ -23,6 +23,7 @@ from .services.auth import AuthStore
 from .services.building_register import HubBuildingRegister
 from .services.calendar import KasiCalendar
 from .services.comparison import ComparisonStore
+from .services.contracts import ContractStore
 from .services.media import MediaStorage
 from .services.move_chat import MoveChat
 from .services.moves import MoveStore
@@ -60,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db, settings.offer_request_hours, settings.offers_demo_seconds
         )
         app.state.offers_demo = settings.offers_demo
+        app.state.contract_store = ContractStore(db)
         if settings.offers_demo:
             app.state.offer_store.ensure_demo_vendors()
         vendor_key = settings.vendor_api_key

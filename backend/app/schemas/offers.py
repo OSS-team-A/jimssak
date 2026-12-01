@@ -145,3 +145,110 @@ class OfferRequestOut(BaseModel):
 class OfferList(BaseModel):
     request: OfferRequestOut | None = Field(description="가장 최근 제안 요청. 없으면 null")
     offers: list[Offer] = Field(description="그 요청의 제안(최신 버전). 없으면 빈 목록")
+
+
+# --- contract drafts ---
+
+CustomerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
+                                                max_length=50)]
+CustomerPhone = Annotated[str, StringConstraints(pattern=r"^[0-9-]{9,15}$")]
+SpecialTerms = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+
+
+class ContractDraftIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    offer_id: str = Field(min_length=1, description="고른 업체 제안")
+    customer_name: CustomerName | None = Field(default=None, description="고객 성명")
+    customer_phone: CustomerPhone | None = Field(default=None, description="고객 연락처")
+    special_terms: SpecialTerms | None = Field(default=None, description="기타 특약사항")
+    confirm_stale: bool = Field(
+        default=False,
+        description=(
+            "제안 뒤에 목록이나 조건이 바뀐 것(`stale`)을 알고도 그 제안으로 만들 때 true. "
+            "계약서는 업체가 견적을 낸 기준(요청 때의 목록·조건)으로 만들어진다"
+        ),
+    )
+
+
+class ContractDraftPatch(BaseModel):
+    """보낸 항목만 바꾼 새 버전을 만든다. null을 보내면 그 값을 지운다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    customer_name: CustomerName | None = None
+    customer_phone: CustomerPhone | None = None
+    special_terms: SpecialTerms | None = None
+
+
+class ContractParty(BaseModel):
+    name: str | None
+    phone: str | None
+    address: str | None
+
+
+class ContractVendor(ContractParty):
+    representative: str | None
+    business_number: str | None
+
+
+class ContractMove(BaseModel):
+    pickup_date: date | None = Field(description="인수일(짐 빼는 날)")
+    start_time: str | None = Field(description="시작 시각 HH:MM")
+    delivery_date: date | None = Field(description="인도일(짐 받는 날)")
+    origin: str | None = Field(description="발송지 주소")
+    destination: str | None = Field(description="배송지 주소")
+
+
+class ContractItem(BaseModel):
+    label_ko: str
+    quantity: int
+    dimensions_cm: dict
+    notes: str | None
+
+
+class ContractWork(BaseModel):
+    move_type: MoveType = Field(description=MOVE_TYPE_DOC)
+    workers: int | None
+    vehicles: str | None
+    included_work: list[str]
+    excluded_work: list[str]
+    customer_work: list[str]
+    extra_checks: list[str]
+    ladder_included: bool | None
+
+
+class ContractCharges(Charges):
+    total: int = Field(description="합계액(업체 제안 총액)")
+
+
+MISSING_DOC = (
+    "값이 없어 계약서에 '확인 필요'로 표시할 항목. 추측해서 채우지 않는다. 예: "
+    "`customer.name`, `customer.phone`, `vendor.business_number`, `charges.freight`, `deposit`"
+)
+
+
+class ContractDraft(BaseModel):
+    draft_id: str
+    version: int = Field(description="초안 버전. 고객 정보·특약을 고치면 올라간다")
+    status: Literal["draft", "reviewed", "signed", "cancelled"] = "draft"
+    offer_id: str
+    offer_version: int = Field(description="초안을 만든 업체 제안의 버전")
+    request_id: str
+    inventory_version: str = Field(description="업체가 견적을 낸 목록·조건의 스냅샷 버전")
+    based_on_stale_offer: bool = Field(
+        description="true면 목록·조건이 바뀐 뒤 고객이 재확인하고 만든 초안"
+    )
+    demo: bool = Field(description="true면 시연용 가상 업체의 제안으로 만든 초안")
+    amount_type: Literal["estimate", "fixed"]
+    customer: ContractParty
+    vendor: ContractVendor
+    move: ContractMove
+    items: list[ContractItem]
+    work: ContractWork
+    charges: ContractCharges
+    deposit: int | None
+    balance: int | None
+    special_terms: str | None
+    missing_fields: list[str] = Field(description=MISSING_DOC)
+    created_at: datetime

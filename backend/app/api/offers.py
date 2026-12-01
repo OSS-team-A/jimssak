@@ -1,9 +1,19 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 
-from ..schemas.offers import Offer, OfferList, OfferRequestOut, OfferTerms, Vendor
+from ..schemas.offers import (
+    ContractDraft,
+    ContractDraftIn,
+    ContractDraftPatch,
+    Offer,
+    OfferList,
+    OfferRequestOut,
+    OfferTerms,
+    Vendor,
+)
+from ..services.contracts import ContractStore, build_contract
 from ..services.offers import OfferStore, move_snapshot, snapshot_version, today_kst
 from .moves import AccessibleMove, AnalysisDep, GuardedRoute, MoveStoreDep
 
@@ -133,3 +143,92 @@ def list_offers(
     shown = request_out(offers, row, _current_version(moves, analyses, move.id))
     return OfferList(request=shown, offers=shown.offers)
 
+
+
+# --- contract drafts ---
+
+def get_contract_store(request: Request) -> ContractStore:
+    return request.app.state.contract_store
+
+
+ContractDep = Annotated[ContractStore, Depends(get_contract_store)]
+
+
+def draft_out(row: dict) -> ContractDraft:
+    return ContractDraft(**row["content"], draft_id=row["draft_id"], version=row["version"],
+                         status=row["status"], created_at=_time(row["created_at"]))
+
+
+@router.post(
+    "/{move_id}/contract-drafts",
+    status_code=status.HTTP_201_CREATED,
+    summary="계약서 초안 만들기 (SC-11)",
+    description=(
+        "고른 업체 제안(최신 버전)과 업체가 견적을 낸 목록·조건으로 계약서 초안을 만든다. "
+        "고객 성명·연락처와 특약은 함께 보내거나 나중에 PATCH로 채운다. 값이 없는 항목은 "
+        "`missing_fields`에 나오며 추측해서 채우지 않는다. 제안이 `stale`이면 "
+        "`confirm_stale: true`가 있어야 만든다. 같은 제안으로 다시 만들면 새 초안이 생긴다."
+    ),
+    responses={**ACCESS, 404: {"description": "이 이사의 제안이 아님"},
+               409: {"description": "철회·만료된 제안, 또는 재확인 없이 오래된 제안"}},
+)
+def create_contract_draft(
+    move: AccessibleMove, body: ContractDraftIn, moves: MoveStoreDep, analyses: AnalysisDep,
+    offers: OfferDep, contracts: ContractDep,
+) -> ContractDraft:
+    offer = offers.offer(body.offer_id)
+    request = offers.request_by_id(offer["request_id"]) if offer else None
+    if request is None or request["move_id"] != move.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "이 이사의 업체 제안이 아닙니다.")
+    vendor = offers.vendor(offer["vendor_id"])
+    shown = offer_out(offer, vendor, _current_version(moves, analyses, move.id), request)
+    if shown.status != "submitted":
+        message = ("업체가 철회한 제안이에요." if shown.status == "withdrawn"
+                   else "유효 기한이 지난 제안이에요.")
+        raise HTTPException(status.HTTP_409_CONFLICT, message)
+    if shown.stale and not body.confirm_stale:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "제안을 받은 뒤 이삿짐 목록이나 이사 조건이 바뀌었어요. 업체에 다시 요청하거나, "
+            "제안 당시 기준으로 만들려면 확인해 주세요.",
+        )
+    content = build_contract(
+        request, offer, vendor, customer_name=body.customer_name,
+        customer_phone=body.customer_phone, special_terms=body.special_terms,
+        based_on_stale_offer=shown.stale,
+    )
+    return draft_out(contracts.create(move.id, content))
+
+
+@router.get(
+    "/{move_id}/contract-drafts/{draft_id}",
+    summary="계약서 초안 보기 (SC-11)",
+    description="최신 버전을 돌려준다. `version`을 주면 그 버전을 돌려준다.",
+    responses={**ACCESS, 404: {"description": "없는 초안 또는 버전"}},
+)
+def get_contract_draft(
+    move: AccessibleMove, draft_id: str, contracts: ContractDep,
+    version: Annotated[int | None, Query(ge=1)] = None,
+) -> ContractDraft:
+    row = contracts.get(move.id, draft_id, version)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "계약서 초안을 찾을 수 없습니다.")
+    return draft_out(row)
+
+
+@router.patch(
+    "/{move_id}/contract-drafts/{draft_id}",
+    summary="계약서 초안 고치기 (SC-11)",
+    description=(
+        "고객 성명·연락처·특약을 고친 새 버전을 만든다. 이전 버전은 그대로 남는다. "
+        "금액이나 목록이 바뀌었으면 고치지 말고 새 제안으로 초안을 다시 만든다."
+    ),
+    responses={**ACCESS, 404: {"description": "없는 초안"}},
+)
+def revise_contract_draft(
+    move: AccessibleMove, draft_id: str, body: ContractDraftPatch, contracts: ContractDep,
+) -> ContractDraft:
+    row = contracts.revise(move.id, draft_id, body.model_dump(exclude_unset=True))
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "계약서 초안을 찾을 수 없습니다.")
+    return draft_out(row)
