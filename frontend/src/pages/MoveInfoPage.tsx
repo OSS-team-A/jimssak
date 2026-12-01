@@ -46,6 +46,7 @@ export function MoveInfoPage() {
   const [finishing, setFinishing] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<MoveSnapshot | null>(null);
   const [error, setError] = useState('');
+  const [moveUnavailable, setMoveUnavailable] = useState(false);
   const [month, setMonth] = useState(() => {
     const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1);
   });
@@ -60,7 +61,12 @@ export function MoveInfoPage() {
     if (!move) return;
     void getMove(move.move_id, move.guest_token).then(record => {
       if (!hadDraft) setDraft(fromMoveSnapshot(record));
-    }).catch(cause => setError(cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : '저장된 이사 정보를 불러오지 못했어요.'));
+    }).catch(cause => {
+      if (cause instanceof ApiError && cause.status === 404) setMoveUnavailable(true);
+      setError(cause instanceof ApiError && cause.status === 404
+        ? '이사 기록을 찾을 수 없어요. 영상을 다시 촬영해주세요.'
+        : cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : '저장된 이사 정보를 불러오지 못했어요.');
+    });
   }, [draftKey, hadDraft, move?.move_id, move?.guest_token]);
   useEffect(() => {
     if (!keyword.trim() || keyword.trim().length < 2 || sheet === 'schedule' || sheet === null) {
@@ -78,6 +84,12 @@ export function MoveInfoPage() {
 
   const updatePlace = (side: Side, change: Partial<PlaceDraft>) =>
     setDraft(current => ({ ...current, [side]: { ...current[side], ...change } }));
+  const restartCapture = () => {
+    sessionStorage.setItem('jimssak-recapture-draft', JSON.stringify(draft));
+    sessionStorage.removeItem('jimssak-member-move');
+    sessionStorage.removeItem('jimssak-guest-move');
+    navigate(routes.capture);
+  };
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
   const latest = new Date(Date.parse(`${today}T00:00:00Z`) + 365 * 86400000).toISOString().slice(0, 10);
   const validFloor = (floor: number | null) => floor !== null && floor !== 0 && floor >= -5 && floor <= 80;
@@ -98,7 +110,10 @@ export function MoveInfoPage() {
       setSavedSnapshot(await getMove(move.move_id, move.guest_token));
       sessionStorage.removeItem(draftKey);
       setConfirm(true);
-    } catch (cause) { setError(cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : cause instanceof ApiError && cause.status === 422 ? cause.message : '이사 정보를 저장하지 못했어요. 입력 내용을 확인하고 다시 시도해주세요.'); }
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) setMoveUnavailable(true);
+      setError(cause instanceof ApiError && cause.status === 404 ? '이사 기록을 찾을 수 없어요. 영상을 다시 촬영해주세요.' : cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : cause instanceof ApiError && cause.status === 422 ? cause.message : '이사 정보를 저장하지 못했어요. 입력 내용을 확인하고 다시 시도해주세요.');
+    }
     finally { setSaving(false); }
   }
 
@@ -114,8 +129,10 @@ export function MoveInfoPage() {
       }
       navigate(routes.analysis);
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) setMoveUnavailable(true);
       setError(cause instanceof ApiError && cause.status === 401
         ? '로그인이 만료됐어요. 다시 로그인해주세요.'
+        : cause instanceof ApiError && cause.status === 404 ? '이사 기록을 찾을 수 없어요. 영상을 다시 촬영해주세요.'
         : canRetryInitialVideoUpload() ? '영상을 업로드하지 못했어요. 다시 시도해주세요.'
         : cause instanceof Error ? cause.message : '영상을 업로드하지 못했어요. 다시 시도해주세요.');
     } finally { setFinishing(false); }
@@ -161,8 +178,9 @@ export function MoveInfoPage() {
         </button>
       </section>
       {error && <p className="form-error" role="alert">{error}</p>}
+      {moveUnavailable && <Button variant="secondary" onClick={restartCapture}>다시 촬영하기</Button>}
       {error.includes('만료') && <Button variant="secondary" onClick={() => navigate(routes.login)}>로그인하기</Button>}
-      <div className="move-actions"><Button disabled={!complete || saving} onClick={() => void save()}>{saving ? '저장 중...' : '저장하기'}</Button></div>
+      <div className="move-actions"><Button disabled={!complete || saving || moveUnavailable} onClick={() => void save()}>{saving ? '저장 중...' : '저장하기'}</Button></div>
     </> : <>
       <span className="capture-eyebrow">이사 정보 최종 확인</span>
       <h1>이사 정보를<br />마지막으로 확인할게요</h1>
@@ -176,14 +194,15 @@ export function MoveInfoPage() {
       </div>)}
       <div className="confirm-card confirm-card--schedule"><small>이사 날짜와 시간</small><strong>{draft.date.replaceAll('-', '. ')} · {Number(draft.time.slice(0, 2)) < 12 ? '오전' : '오후'} {Number(draft.time.slice(0, 2)) % 12 || 12}시</strong></div></div>
       {error && <p className="form-error" role="alert">{error}</p>}
+      {moveUnavailable && <Button variant="secondary" onClick={restartCapture}>다시 촬영하기</Button>}
       {error.includes('만료') && <Button variant="secondary" onClick={() => navigate(routes.login)}>로그인하기</Button>}
-      {error && canRetryInitialVideoUpload() && <Button variant="secondary" onClick={() => {
+      {error && !moveUnavailable && canRetryInitialVideoUpload() && <Button variant="secondary" onClick={() => {
         setError('');
         void retryInitialVideoUpload().catch(() => setError('영상을 다시 업로드하지 못했어요. 연결 상태를 확인해주세요.'));
       }}>영상 다시 업로드하기</Button>}
       <div className="move-actions confirm-actions">
         <button type="button" aria-label="수정하기" onClick={() => setConfirm(false)}><img src={backChevronIcon} alt="" /></button>
-        <Button disabled={finishing} onClick={() => void finish()}>{finishing ? '저장 중...' : '저장하기'}</Button>
+        <Button disabled={finishing || moveUnavailable} onClick={() => void finish()}>{finishing ? '저장 중...' : '저장하기'}</Button>
       </div>
     </>}
     {sheet && <div className="sheet-backdrop" onClick={() => setSheet(null)}>
