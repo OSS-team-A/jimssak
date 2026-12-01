@@ -7,7 +7,8 @@ import { applyMoveChat, sendMoveChat, type ChatReply } from '../api/chat';
 import { createMoveEstimate, type EstimateCards, type MoveEstimate } from '../api/estimates';
 import { ApiError } from '../api/client';
 import { navigate, openHistoryFromChat, routes } from '../app/routes';
-import { dimensions, navigateReview, useReview, type ReviewDraft } from '../features/review';
+import { navigateReview, useReview, type ReviewDraft } from '../features/review';
+import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
 import { downloadReviewPdf } from '../features/reviewPdf';
 import { nextMoveCondition, placeForConditionPatch, type ConditionAnswer } from '../features/moveConditionAdapter';
 import type { Inventory, MoveSnapshot } from '../types/move';
@@ -474,12 +475,12 @@ export function InventoryPage() {
       <div className="review-inventory-stats"><span>품목 수 <strong>{visibleItems.length + added.filter(item => item.quantity > 0).length}종</strong></span><span>총 수량 <strong>{total}개</strong></span></div>
       <div className="review-inventory-table"><div className="review-inventory-table-head"><span>번호</span><span>품목</span><span>수량</span><span>예상 크기 (cm)</span></div>
         {visibleItems.map((item, index) => <div className="review-inventory-item" key={item.item_id}>
-          <div className="review-inventory-row"><small>{String(index + 1).padStart(2, '0')}</small><strong>{item.label_ko}</strong><div className="review-quantity"><button type="button" onClick={() => decrease(item.item_id, item.label_ko, item.quantity, false)} aria-label={`${item.label_ko} 수량 줄이기`}><img src={inventoryMinusIcon} alt="" /></button><b>{pendingDelete?.id === item.item_id ? 0 : item.quantity}</b><button type="button" onClick={() => void changeQuantity(item.item_id, item.quantity + 1)} aria-label={`${item.label_ko} 수량 늘리기`}><img src={inventoryPlusIcon} alt="" /></button></div><span>{dimensions(item)}</span><button className={`review-expand${expanded === item.item_id ? ' is-open' : ''}`} type="button" onClick={() => {
+          <div className="review-inventory-row"><small>{String(index + 1).padStart(2, '0')}</small><strong>{item.label_ko}</strong><div className="review-quantity"><button type="button" onClick={() => decrease(item.item_id, item.label_ko, item.quantity, false)} aria-label={`${item.label_ko} 수량 줄이기`}><img src={inventoryMinusIcon} alt="" /></button><b>{pendingDelete?.id === item.item_id ? 0 : item.quantity}</b><button type="button" onClick={() => void changeQuantity(item.item_id, item.quantity + 1)} aria-label={`${item.label_ko} 수량 늘리기`}><img src={inventoryPlusIcon} alt="" /></button></div><span>{inventorySize(item)}</span><button className={`review-expand${expanded === item.item_id ? ' is-open' : ''}`} type="button" onClick={() => {
             setOpenedItems(current => current.has(item.item_id) ? current : new Set(current).add(item.item_id));
             setExpanded(current => current === item.item_id ? null : item.item_id);
           }} aria-label={`${item.label_ko} 상세 ${expanded === item.item_id ? '닫기' : '보기'}`} aria-expanded={expanded === item.item_id} aria-controls={`inventory-detail-${item.item_id}`}><img src={inventoryChevronDown} alt="" /></button></div>
           <div id={`inventory-detail-${item.item_id}`} className={`review-inventory-collapsible${expanded === item.item_id ? ' is-open' : ''}`} aria-hidden={expanded !== item.item_id}>
-            <div className="review-inventory-collapsible-inner"><div className="review-inventory-detail"><InventoryPhoto path={openedItems.has(item.item_id) ? item.snapshots[0]?.image_url ?? null : null} label={item.label_ko} guestToken={move?.guest_token ?? ''} /><dl><dt>크기</dt><dd>{dimensions(item)} cm</dd><dt>예상 무게</dt><dd>확인 필요</dd><dt>분리 여부</dt><dd>{item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '분리 불필요'}</dd><dt>검토</dt><dd>{item.needs_review ? item.review_reasons.join(' · ') || '확인 필요' : '확인 완료'}</dd></dl></div></div>
+            <div className="review-inventory-collapsible-inner"><div className="review-inventory-detail"><InventoryPhoto path={openedItems.has(item.item_id) ? item.snapshots[0]?.image_url ?? null : null} label={item.label_ko} guestToken={move?.guest_token ?? ''} /><dl><dt>크기</dt><dd>{inventorySize(item, true)}</dd><dt>예상 무게</dt><dd>{inventoryWeight(item)}</dd><dt>분리 여부</dt><dd>{item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '분리 불필요'}</dd><dt>검토</dt><dd>{item.needs_review ? item.review_reasons.join(' · ') || '확인 필요' : '확인 완료'}</dd></dl></div></div>
           </div>
         </div>)}
       </div>

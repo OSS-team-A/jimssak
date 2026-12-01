@@ -1,12 +1,13 @@
 import { getMove } from '../api/moves';
 import type { ReviewDraft } from './review';
-import type { AnalysisItem, MoveSnapshot } from '../types/move';
+import type { InventoryItem, MoveSnapshot } from '../types/move';
+import { inventorySize, inventoryWeight } from './inventoryMeasurements';
 
 type PdfInput = {
   moveId: string;
   guestToken: string;
   draft: ReviewDraft;
-  items: AnalysisItem[];
+  items: InventoryItem[];
   added: { label: string; quantity: number }[];
 };
 
@@ -111,8 +112,8 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
   }
   await document.fonts.ready;
   const entries = [
-    ...items.filter(item => item.quantity > 0).map(item => ({ label: item.label_ko, quantity: item.quantity, size: Object.values(item.dimensions_cm).every(value => value != null) ? `${item.dimensions_cm.width} × ${item.dimensions_cm.depth} × ${item.dimensions_cm.height}` : '확인 필요', disassembly: item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '해당 없음', note: item.review_reasons.join(', ') || '해당 없음' })),
-    ...added.filter(item => item.quantity > 0).map(item => ({ label: item.label, quantity: item.quantity, size: '확인 필요', disassembly: '확인 필요', note: '직접 추가' })),
+    ...items.filter(item => item.quantity > 0).map(item => ({ label: item.label_ko, quantity: item.quantity, size: inventorySize(item), weight: inventoryWeight(item), disassembly: item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '해당 없음', note: item.notes || item.review_reasons.join(', ') || '해당 없음' })),
+    ...added.filter(item => item.quantity > 0).map(item => ({ label: item.label, quantity: item.quantity, size: '확인 필요', weight: '확인 필요', disassembly: '확인 필요', note: '직접 추가' })),
   ];
   const moveType = { standard: '일반 이사', semi: '반포장 이사', full: '포장 이사' }[draft.selectedMoveType];
   const schedule = record?.data.schedule.value;
@@ -165,7 +166,7 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
     pageEntries.forEach((entry, index) => {
       const y = 325 + index * 26;
       let left = 40;
-      [String(page * 9 + index + 1), '미분류', entry.label, `${entry.quantity}개`, entry.size, '확인 필요', entry.disassembly, entry.note].forEach((value, column) => {
+      [String(page * 9 + index + 1), '미분류', entry.label, `${entry.quantity}개`, entry.size, entry.weight, entry.disassembly, entry.note].forEach((value, column) => {
         cell(ctx, value, left, y, widths[column], 26);
         left += widths[column];
       });

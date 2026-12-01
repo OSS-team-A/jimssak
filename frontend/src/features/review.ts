@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { confirmInventory, deleteInventoryItem, getAnalysis, getInventory, patchInventoryItem, unconfirmInventory } from '../api/moves';
 import { navigate, type AppRoute } from '../app/routes';
 import { ApiError } from '../api/client';
-import type { AnalysisItem, AnalysisResult, Inventory } from '../types/move';
+import type { AnalysisResult, Inventory } from '../types/move';
 import type { ChatTurn } from '../api/chat';
 
 type MoveSession = { move_id: string; guest_token: string };
@@ -129,10 +129,4 @@ export function useReview() {
   const added: ReviewDraft['added'] = [];
   const total = inventory?.total_quantity ?? 0;
   return { move, analysis, inventory, draft, loading, error, items, added, total, updateDraft, changeQuantity, removeItem, confirmList, prepareChat, setChatInventory, refreshInventory, retry: () => { setLoading(true); setRetryKey(key => key + 1); } };
-}
-
-export function dimensions(item: AnalysisItem): string {
-  const { width, depth, height } = item.dimensions_cm;
-  if (width == null || depth == null || height == null) return '확인 필요';
-  return `${width} × ${depth} × ${height}`;
 }
