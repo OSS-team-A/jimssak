@@ -23,7 +23,9 @@ def l2n(x: np.ndarray) -> np.ndarray:
 class HistEmbedder:
     name = "hist"
 
-    def embed(self, imgs_bgr: list[np.ndarray], masks: list | None = None) -> np.ndarray:
+    def embed(
+        self, imgs_bgr: list[np.ndarray], masks: list | None = None
+    ) -> np.ndarray:
         out = []
         for i, im in enumerate(imgs_bgr):
             h = masked_hsv_hist(im, masks[i] if masks else None)
@@ -46,7 +48,9 @@ class DinoBackbone:
         self.torch = torch
         self.device = device
         self.model = (
-            timm.create_model(model_name, pretrained=True, num_classes=0, img_size=img_size)
+            timm.create_model(
+                model_name, pretrained=True, num_classes=0, img_size=img_size
+            )
             .eval()
             .to(device)
         )
@@ -67,7 +71,9 @@ class DinoBackbone:
         pad = np.full((self.size, self.size, 3), 124, np.uint8)  # 비율 유지 + 회색 패딩
         y0, x0 = (self.size - rgb.shape[0]) // 2, (self.size - rgb.shape[1]) // 2
         pad[y0 : y0 + rgb.shape[0], x0 : x0 + rgb.shape[1]] = rgb
-        return ((pad.astype(np.float32) / 255.0 - self.mean) / self.std).transpose(2, 0, 1)
+        return ((pad.astype(np.float32) / 255.0 - self.mean) / self.std).transpose(
+            2, 0, 1
+        )
 
     def features(self, imgs_bgr: list[np.ndarray], batch: int = 64) -> np.ndarray:
         outs = []
@@ -112,6 +118,35 @@ class TrainedEmbedder:
         import torch
 
         d = torch.load(ckpt, map_location="cpu", weights_only=False)
+        if d.get("backbone_state"):
+            # max5: 백본 마지막 블록까지 미세 조정한 모델. 공유 백본은 그대로 두고 사본에 덮어쓴다
+            # (같은 백본을 쓰는 다른 임베더 — 학습 전 기준선 등 — 의 결과가 바뀌지 않게).
+            import copy
+
+            if d.get("backbone") != getattr(backbone, "model_name", None):
+                raise ValueError(
+                    f"재식별 체크포인트 백본({d.get('backbone')})과 현재 백본이 다릅니다"
+                )
+            bb2 = copy.copy(backbone)
+            bb2.model = copy.deepcopy(backbone.model)
+            res = bb2.model.load_state_dict(
+                {
+                    k: v.to(next(bb2.model.parameters()).dtype)
+                    if v.is_floating_point()
+                    else v
+                    for k, v in d["backbone_state"].items()
+                },
+                strict=False,
+            )
+            if res.unexpected_keys:
+                raise ValueError(
+                    f"백본 가중치 이름이 맞지 않습니다: {res.unexpected_keys[:5]}"
+                )
+            bb2.model.eval()
+            backbone = bb2
+            self.finetuned_blocks = int(d.get("finetuned_blocks", 0))
+        else:
+            self.finetuned_blocks = 0
         self.head = ReidHead(d["in_dim"], d["embed_dim"]).net
         self.head.load_state_dict(d["head"])
         self.head.eval().to(backbone.device)
@@ -121,7 +156,9 @@ class TrainedEmbedder:
     def embed_features(self, feats: np.ndarray) -> np.ndarray:
         with self.torch.inference_mode():
             z = (
-                self.head(self.torch.from_numpy(feats.astype(np.float32)).to(self.bb.device))
+                self.head(
+                    self.torch.from_numpy(feats.astype(np.float32)).to(self.bb.device)
+                )
                 .cpu()
                 .numpy()
             )

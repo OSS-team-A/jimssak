@@ -13,8 +13,9 @@
   merge_multi_segment로 한 줄.
 - LVIS는 연합(federated) 주석이라 이미지마다 '확인된' 카테고리만 정답이다. 테스트 메타에
   pos/neg/not_exhaustive를 남겨
-  평가 시 확인되지 않은 클래스의 예측을 FP로 세지 않는다. 학습에서는 이를 반영할 수 없어 라벨 누락
-  잡음이 남는다(한계).
+  평가 시 확인되지 않은 클래스의 예측을 FP로 세지 않는다. 기본 학습은 이를 반영하지 못해 라벨 누락
+  잡음이 남는다(한계). max4(max4)부터는 datasources/fed_labels.py + detection/fed_train.py로
+  보정한다.
 """
 
 from __future__ import annotations

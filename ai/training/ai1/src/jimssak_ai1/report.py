@@ -354,6 +354,39 @@ def build_report(c) -> dict:
                 "b4_change.png",
             )
         )
+    occ = c.run / "eval" / "detection" / "occlusion_comparison.csv"
+    if occ.is_file():
+        rows = read_csv(occ)
+        figs.append(
+            bar(
+                plt,
+                [r["model"] for r in rows],
+                {
+                    k: [r.get(k) for r in rows]
+                    for k in (
+                        "clean_mask_mAP50_95",
+                        "occluded_mask_mAP50_95",
+                        "occluded_objects_recall_iou50",
+                    )
+                },
+                "Cloth occlusion test (synthetic cloth on LVIS test, label = full outline)",
+                out,
+                "occlusion.png",
+            )
+        )
+    llm = c.run / "eval" / "llm_compare" / "llm_comparison.csv"
+    if llm.is_file():
+        rows = read_csv(llm)
+        figs.append(
+            bar(
+                plt,
+                [r["method"] for r in rows],
+                {k: [r.get(k) for r in rows] for k in ("presence_f1", "count_exact_rate")},
+                "Ours vs commercial LLM API (furniture presence/count, COCO val2017 photos)",
+                out,
+                "llm_compare.png",
+            )
+        )
     gp = c.run / "logs" / "gpu_usage.csv"
     if gp.is_file():
         rows = read_csv(gp)
@@ -390,6 +423,99 @@ def build_report(c) -> dict:
     figs += video_compare(c, out)
     write_md(c, out, figs)
     return {"figures": len(figs), "report": str(out / "REPORT.md")}
+
+
+def _rd_csv(p):
+    p = Path(p)
+    if not p.is_file():
+        return []
+    with open(p, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def _x4_section(c, cmp) -> list:
+    """max4: 라벨 누락 보정 + Open Images 윤곽 보충 결과."""
+    st_path = c.ds / "lvis_seg_x4" / "x4_stats.json"
+    if not st_path.is_file():
+        return []
+    st = read_json(st_path)
+    L = ["## 6-2. 라벨 누락 보정 + Open Images 윤곽 보충"]
+    oi = st.get("openimages_train")
+    fed = st.get("fed_valid")
+    L += [
+        f"- 학습 사진 총 {st.get('train_images_total')}장 (기존 학습 세트 "
+        f"{st['linked_from_base']['images']}장 링크"
+        + (f" + Open Images {oi['images']}장)" if oi else ")"),
+    ]
+    if oi:
+        L += [
+            f"- Open Images 보충 윤곽 수(품목별): {oi['instances_by_class']}",
+            "- 품질 낮은 마스크 제외(PredictedIoU 기준): "
+            f"{oi['dropped_low_predicted_iou_masks']} / 회전 사진 제외 "
+            f"{oi['excluded_rotated_images']}장 / 건너뜀 {oi['skipped']}",
+            f"- 정답 품질: {oi['mask_quality']} — 우리 모델 예측이 아니라 공식 데이터셋 정답이다.",
+            f"- 라이선스: {oi['license']} (사진별 작가·출처: "
+            "`datasets/lvis_seg_x4/openimages_train_manifest.csv`, 서버 데이터 폴더)",
+        ]
+    if fed:
+        L += [
+            "- 라벨 누락 보정 규칙: " + fed["rule"],
+            "- 품목별 '확인된' 학습 사진 비율(이 비율 밖 사진에서는 그 품목의 '없다' 신호를 "
+            "빼거나(가중치 0) 줄임 — 모델별 가중치는 아래 표 unverified_weight):",
+            md_table(
+                [
+                    {"class": k, "verified_fraction": v}
+                    for k, v in fed["verified_image_fraction_by_class"].items()
+                ]
+            ),
+        ]
+    seg = c.res("seg_models", {}) or {}
+    rows = [
+        {
+            "model": k,
+            "trainer": v.get("trainer"),
+            "train_data": v.get("train_data"),
+            "epochs": v.get("epochs_completed"),
+            "unverified_weight": v.get("fed_unverified_weight"),
+            "ignored_negative_fraction": (v.get("fed_loss_last") or {}).get(
+                "ignored_negative_fraction"
+            ),
+            "val_mask_mAP50_95_best": v.get("val_mask_mAP50_95_best"),
+        }
+        for k, v in seg.items()
+    ]
+    if rows:
+        L += ["", md_table(rows)]
+    ev = c.res("oi_test_eval") or {}
+    if ev:
+        L += [
+            "",
+            "### Open Images 윤곽 시험(재현율 중심, validation 수작업 마스크)",
+            "사진에 마스크가 있는 품목만 채점하고, 라벨 없는 예측은 오탐으로 세지 않는다 → "
+            "**precision·mAP는 실제보다 높게 나오는 "
+            "값이라 비교에 쓰지 않고 recall·FN을 본다.** "
+            "Open Images 보충으로 학습한 모델은 같은 출처(Open Images train)로 "
+            "학습해 유리할 수 있다.",
+            md_table(
+                [{"model": k, **v} for k, v in ev.items()],
+                ["model", "recall", "FN", "TP", "mask_mAP50_95"],
+            ),
+        ]
+    weak = [
+        "cabinet",
+        "mirror",
+        "lamp",
+        "drawer_chest",
+        "box",
+        "sofa",
+        "stool",
+        "bookshelf",
+        "ottoman",
+    ]
+    pc = [r for r in _rd_csv(cmp / "per_class_before_after.csv") if r.get("class") in weak]
+    if pc:
+        L += ["", "### 약한 품목 LVIS 테스트 (같은 테스트 사진)", md_table(pc)]
+    return L
 
 
 def write_md(c, out: Path, figs: list[str]):
@@ -459,6 +585,21 @@ def write_md(c, out: Path, figs: list[str]):
         "",
         md_table(rd(cmp / "detection_before_after.csv")),
     ]
+    occ = c.run / "eval" / "detection" / "occlusion_comparison.csv"
+    if occ.is_file():
+        L += [
+            "### 천으로 가려진 가구 (합성 천 가림 테스트 / 실제 물체 가림막 테스트)",
+            "테스트 사진의 큰 물체 1~2개를 20~70% 덮고, 정답은 가리기 전 전체 윤곽을 그대로 쓴다. "
+            "`occluded_*` = 합성 천 무늬로 가린 테스트, `real_occluder_*` = LVIS **학습** 사진에서 "
+            "오린 실제 이불·수건·옷·"
+            "쿠션 등을 붙인 테스트(있을 때만). `*_objects_*`는 가린 물체만 따로 본 값(같은 클래스 "
+            "예측 중 전체 윤곽과의 "
+            "마스크 IoU 최대값). 둘 다 사진에 붙인 합성 가림이라 실제 방에서 이불을 덮은 장면과는 "
+            "다르다 — 실제 가림 성능은 미측정.",
+            "",
+            md_table(rd(occ)),
+            "예시(왼쪽 원본, 오른쪽 가림): `datasets/examples/occlusion_example_*.jpg`",
+        ]
     if (cmp / "homeobjects_box_eval.csv").is_file():
         L += [
             "### 실내 도메인 독립 테스트 (HomeObjects-3K val, 박스만)",
@@ -492,6 +633,7 @@ def write_md(c, out: Path, figs: list[str]):
             ],
         ),
     ]
+    prev_lbl = (c.p.get("compare_previous") or {}).get("label", "이전 실행")
     b4 = c.run / "eval" / "damage" / "b4_eval.json"
     if b4.is_file():
         d = read_json(b4)
@@ -507,6 +649,83 @@ def write_md(c, out: Path, figs: list[str]):
             "```",
             f"- 실제 가구 손상: {d.get('real_furniture_damage')}",
         ]
+        wd = d["real_data"].get("wood_damage_detection")
+        if wd:
+            rows = [
+                {
+                    "test": k,
+                    "model": m,
+                    **{
+                        kk: vv for kk, vv in v.items() if kk not in ("image_level", "per_class_csv")
+                    },
+                    "image_precision": v["image_level"]["precision"],
+                    "image_recall": v["image_level"]["recall"],
+                }
+                for k, ms in wd.items()
+                if k.startswith("test_")
+                for m, v in ms.items()
+            ]
+            L += [
+                "### 목재 표면 손상 탐지 (실제 공개 데이터: 도장 목재 패널 / 원목 판재)",
+                "클래스: hole(구멍), blister(기포), crack(균열), scratch(긁힘). 출처별 테스트를 "
+                "따로 계산. "
+                "image_precision/recall = 사진 단위 '손상 있음' 판정. image_false_alarm_rate = "
+                "손상 없는 사진을 '손상 있음'으로 "
+                "판정한 비율. test_abo_normal = ABO 정상 가구 상품 사진(손상 없음으로 가정, 사람이 "
+                "한 장씩 확인하지 않음). "
+                f"B4prev_* = 이전 실행({prev_lbl}) 가중치를 같은 테스트로 다시 채점. 클래스별: "
+                "`eval/damage/wood_*/*/per_class.csv`",
+                "",
+                md_table(rows),
+            ]
+    if c.p.get("compare_previous"):
+        L += [f"## 6-1. 이전 실행({prev_lbl}) 모델 vs 이번 실행 — 같은 테스트로 다시 채점"]
+        L += [
+            f"{prev_lbl} 최종 가중치를 이번 실행과 **같은 테스트 사진**으로 채점했다(전처리 "
+            f"폴더를 재사용한 경우 {prev_lbl}와 같은 사진). "
+            f"이름이 `B1prev`·`trained_prev`·`B4prev_`로 시작하면 {prev_lbl} 모델이다.",
+            "",
+        ]
+        det = [
+            r for r in rd(cmp / "detection_before_after.csv") if r.get("subset") == "all_gt_classes"
+        ]
+        if det:
+            L.append(
+                md_table(
+                    det,
+                    [
+                        "model",
+                        "box_mAP50",
+                        "box_mAP50_95",
+                        "mask_mAP50",
+                        "mask_mAP50_95",
+                        "precision",
+                        "recall",
+                        "f1",
+                        "FP",
+                        "FN",
+                    ],
+                )
+            )
+        reid_rows = rd(c.run / "eval" / "reid" / "reid_comparison.csv")
+        if reid_rows:
+            L.append(
+                md_table(
+                    [
+                        r
+                        for r in reid_rows
+                        if r.get("method") in ("dinov2", "trained", "trained_prev")
+                    ],
+                    ["method", "test_queries", "test_recall@1", "test_recall@5", "test_mAP"],
+                )
+            )
+        reuse = c.state.get("dataset_reuse") or {}
+        if reuse:
+            L += [
+                "전처리 재사용 기록:",
+                md_table([{"component": k, "source": v} for k, v in reuse.items()]),
+            ]
+    L += _x4_section(c, cmp)
     L += [
         "## 7. 입력 영상(언니방영상) 학습 전후 재분석",
         "정답 목록이 없어 정확도는 **미측정**. 자동 확정 물품 수 비교:",
@@ -514,6 +733,18 @@ def write_md(c, out: Path, figs: list[str]):
         "검수표: `video/match_review_B0.csv`, `video/match_review_B1.csv`. 최종 API JSON: "
         "`api/items_B2_final.json`",
     ]
+    llm = c.run / "eval" / "llm_compare" / "llm_comparison.json"
+    if llm.is_file():
+        d = read_json(llm)
+        L += [
+            "## 7-1. 우리 모델 vs 상용 LLM API (성능·비용)",
+            f"상태: **{d['status']}** / 사진 {d['n_images']}장 (COCO val2017 공개 사진, 개인 "
+            "영상은 보내지 않음). "
+            "있음/없음·개수는 LVIS 연합 규칙상 확인된 품목만 채점. LLM은 마스크·추적을 주지 "
+            "않는다.",
+            "",
+            md_table(d["rows"]),
+        ]
     L += [
         "## 8. 학습·실행 비용",
         md_table(rd(cmp / "training_cost.csv")),
@@ -524,7 +755,12 @@ def write_md(c, out: Path, figs: list[str]):
     L += [
         "## 10. 미측정 항목과 사유",
         "- 실제 이사 전후 영상 기반 분실 판단 정확도: 실제 전후 영상 쌍·정답 없음",
-        "- 실제 가구 손상 탐지 성능: 인증 없이 받을 수 있는 가구 손상 라벨 데이터 없음",
+        "- 실제 방 영상 속 가구 손상 탐지 성능: 정답 없음 (목재 패널·원목 판재 공개 데이터로만 "
+        "측정)",
+        "- 실제 천·이불로 가린 가구 성능: 실제 가림 사진 정답 없음 (사진에 합성 천·실제 물체 "
+        "가림막을 붙인 테스트로만 측정)",
+        "- 실제 가구 손상 오경보: ABO 상품 사진은 손상 없음으로 '가정'한 값 (사람이 확인한 정상 "
+        "가구 정답 아님)",
         "- 입력 영상의 물품 목록 정확도(F1 등): 사람이 작성한 정답 목록 필요 (검수표 제공)",
         "- 실제 영상 추적의 HOTA/IDF1: 영상 추적 정답 없음 → 합성 영상으로만 측정",
         "- 실제 치수·부피, 60×40×40cm 박스 적합: Depth 모듈 미구현 → 판단 보류(unknown)",

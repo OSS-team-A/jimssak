@@ -30,7 +30,10 @@ lab-env run jimssak "cd /workspace/jimssak && bash scripts/run_all.sh --profile 
 
 프로필: `configs/profiles/{smoke,standard,full,max}.yaml` (데이터 양·모델 크기·epoch·batch). 규모·디스크 추정은 HANDOFF.md 표.
 `max`는 standard 결과 분석을 반영한 정확도 개선판이다: 공통 품목 라벨을 COCO 원본(빠짐없는 라벨)으로 교체,
-조건에 맞는 LVIS 학습 이미지 전부 사용, YOLO11m-seg 추가, GPU 2장 DDP, DINOv2 ViT-B 재식별 백본.
+조건에 맞는 LVIS 학습 이미지 전부 사용, YOLO11m-seg 추가, GPU 2장 DDP, DINOv2 ViT-B 재식별 백본,
+합성 천 가림 학습·가림 테스트, 목재 손상(구멍·기포·균열·긁힘) 탐지기, 상용 LLM API 비교 준비.
+LLM 비교 실제 호출은 API 키가 있는 PC에서: `python llm_compare.py --compare-dir <결과>/eval/llm_compare --max-images 20 --yes`
+(키 없이 실행하면 호출 횟수만 보여 줌, 과금 주의).
 전처리 결과 폴더는 데이터 관련 설정의 해시(`data/datasets/<프로필>_<해시>`)로 구분되어 설정을 바꾸면 새로 만들어진다.
 
 ## 폴더

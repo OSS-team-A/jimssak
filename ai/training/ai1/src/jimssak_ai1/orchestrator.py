@@ -51,6 +51,7 @@ STAGES = [
     "matching_b3",
     "damage_b4",
     "eval_detection",
+    "llm_compare",
     "eval_tracking",
     "video_reanalysis",
     "compare",
@@ -70,8 +71,9 @@ STAGE_KO = {
     "train_detection": "탐지·세그멘테이션 학습(B1)",
     "train_reid": "재식별 학습·평가(B2)",
     "matching_b3": "전후 매칭·분실 의심(B3)",
-    "damage_b4": "파손 탐지·상태 비교(B4)",
-    "eval_detection": "독립 테스트 탐지 평가",
+    "damage_b4": "파손 탐지(균열·목재 손상)·상태 비교(B4)",
+    "eval_detection": "독립 테스트 탐지 평가(+천 가림 테스트)",
+    "llm_compare": "상용 LLM API 비교(성능·비용)",
     "eval_tracking": "추적·재등장 평가(합성 영상)",
     "video_reanalysis": "입력 영상 재분석·API JSON",
     "compare": "학습 전후 비교표",
@@ -109,14 +111,30 @@ class Ctx:
                     "lvis": profile.get("lvis"),
                     "reid": {
                         k: profile["reid"].get(k)
-                        for k in ("product_types", "min_images_per_item", "max_items", "split")
+                        for k in (
+                            "product_types",
+                            "min_images_per_item",
+                            "max_items",
+                            "split",
+                        )
                     },
                     "crack": profile["damage"]["crack_model"].get("max_train_images"),
                     "homeobjects": profile.get("homeobjects", {}).get("val_fraction"),
+                    "occlusion": profile.get("occlusion"),
+                    "wood_damage": profile["damage"].get("wood_defect"),
                     "taxonomy": (self.root / "configs" / "taxonomy.yaml").read_text(
                         encoding="utf-8"
                     ),
-                    "code_version": 2,
+                    "code_version": 3,
+                    **(
+                        {
+                            "openimages": profile.get("openimages"),
+                            "fed_loss": profile.get("fed_loss"),
+                            **({"x5": profile.get("x5")} if profile.get("x5") else {}),
+                        }
+                        if (profile.get("openimages") or profile.get("fed_loss"))
+                        else {}
+                    ),
                 },
                 sort_keys=True,
                 ensure_ascii=False,
@@ -155,7 +173,10 @@ class Ctx:
         cmd = [sys.executable, "-u", *map(str, args)]
         log("  $ " + " ".join(cmd))
         subprocess.run(
-            cmd, check=True, cwd=self.root, env={**os.environ, "PYTHONPATH": str(self.root / "src")}
+            cmd,
+            check=True,
+            cwd=self.root,
+            env={**os.environ, "PYTHONPATH": str(self.root / "src")},
         )
 
 
@@ -166,7 +187,10 @@ def st_env_check(c: Ctx):
     inv = gpu_inventory()
     gcfg = c.p.get("gpu", {})
     c.dev = choose_devices(
-        inv, gcfg.get("require_gpu", True), c.allow_cpu, gcfg.get("use_all_visible_gpus", True)
+        inv,
+        gcfg.get("require_gpu", True),
+        c.allow_cpu,
+        gcfg.get("use_all_visible_gpus", True),
     )
     c.state["devices"] = c.dev
     du = shutil.disk_usage(c.root)
@@ -223,6 +247,8 @@ def st_deps_check(c: Ctx):
         "lap",
         "matplotlib",
         "PyYAML",
+        "pyarrow",
+        "anthropic",
     ]:
         try:
             pk[p] = md.version(p)
@@ -236,6 +262,8 @@ def st_deps_check(c: Ctx):
         raise RuntimeError(f"설치 과정에서 torch가 바뀌었습니다: {before} → {now}")
     for m in ["ultralytics", "timm", "scipy", "cv2", "yaml", "matplotlib"]:
         __import__(m)
+    if (c.p["damage"].get("wood_defect") or {}).get("vsb_shards"):
+        __import__("pyarrow")
     write_json(
         c.run / "env" / "packages.json",
         {
@@ -296,6 +324,8 @@ def st_pretrained_download(c: Ctx):
     )
     if c.p.get("homeobjects", {}).get("enabled"):
         names.add(c.p["homeobjects"]["det_model"]["name"])
+    if (c.p["damage"].get("wood_defect") or {}).get("enabled"):
+        names.add(c.p["damage"]["wood_defect"]["model"]["name"])
     rows = []
     for n in sorted(names):
         p = _yolo_weights(c, n)
@@ -380,6 +410,26 @@ def st_baseline_b0_video(c: Ctx):
     return {"run": str(run), "counts": m["counts"], "timing": m["timing"]}
 
 
+def wood_jobs(c: Ctx) -> list:
+    """목재 손상 데이터 (프로필 damage.wood_defect)."""
+    wd = c.p["damage"].get("wood_defect") or {}
+    if not wd.get("enabled"):
+        return []
+    R = c.registry
+    jobs = []
+    if wd.get("coated", True):
+        jobs.append(
+            (
+                R["wood_coated"]["files"]["original"],
+                c.cache / "wood" / "coated_OriginalDataset.zip",
+            )
+        )
+    for k in range(wd.get("vsb_shards", 0)):
+        f = R["wood_vsb"]["files"][f"shard{k}"]
+        jobs.append((f, c.cache / "wood" / f["url"].rsplit("/", 1)[1]))
+    return jobs
+
+
 def st_datasets_download(c: Ctx):
     from .datasources.download import append_download_log, download_file
 
@@ -391,24 +441,36 @@ def st_datasets_download(c: Ctx):
         (R["abo"]["files"]["images_meta"], c.cache / "abo_images.csv.gz"),
     ]
     if c.p["lvis"].get("use_train_json", True):
-        jobs.append((R["lvis_v1"]["files"]["train_ann"], c.cache / "lvis_v1_train.json.zip"))
+        jobs.append(
+            (R["lvis_v1"]["files"]["train_ann"], c.cache / "lvis_v1_train.json.zip")
+        )
     if c.p["lvis"].get("use_coco_annotations"):
         jobs.append(
-            (R["coco_images"]["files"]["annotations"], c.cache / "annotations_trainval2017.zip")
+            (
+                R["coco_images"]["files"]["annotations"],
+                c.cache / "annotations_trainval2017.zip",
+            )
         )
     if c.p["lvis"].get("coco_images") == "zip":
         jobs.append((R["coco_images"]["files"]["val_zip"], c.cache / "val2017.zip"))
         if c.p["lvis"].get("use_train_json", True):
-            jobs.append((R["coco_images"]["files"]["train_zip"], c.cache / "train2017.zip"))
+            jobs.append(
+                (R["coco_images"]["files"]["train_zip"], c.cache / "train2017.zip")
+            )
     if c.p.get("homeobjects", {}).get("enabled"):
-        jobs.append((R["homeobjects_3k"]["files"]["zip"], c.cache / "homeobjects-3K.zip"))
+        jobs.append(
+            (R["homeobjects_3k"]["files"]["zip"], c.cache / "homeobjects-3K.zip")
+        )
     if c.p["damage"].get("visa_categories"):
         jobs.append((R["visa"]["files"]["tar"], c.cache / "VisA_20220922.tar"))
+    jobs += wood_jobs(c)
     recs = []
     for f, dst in jobs:
         log(f"  다운로드: {f['url']} ({f['bytes'] / 2**20:.1f} MiB)")
         r = download_file(f["url"], dst, f["bytes"])
-        append_download_log(c.run / "datasets" / "downloads.jsonl", {**r, "at": now_iso()})
+        append_download_log(
+            c.run / "datasets" / "downloads.jsonl", {**r, "at": now_iso()}
+        )
         recs.append(r)
     total = sum(r["bytes"] for r in recs)
     return {
@@ -425,7 +487,12 @@ def st_datasets_verify(c: Ctx):
             if f.stat().st_size < 2 * 2**30:
                 bad = z.testzip()
                 rows.append(
-                    {"file": f.name, "check": "zip CRC", "ok": bad is None, "detail": bad or ""}
+                    {
+                        "file": f.name,
+                        "check": "zip CRC",
+                        "ok": bad is None,
+                        "detail": bad or "",
+                    }
                 )
             else:
                 # 대용량(COCO train2017.zip 19GB): 목록·크기만 확인.
@@ -450,12 +517,31 @@ def st_datasets_verify(c: Ctx):
         if f.name.startswith("VisA"):
             ok = "split_csv/1cls.csv" in names
         rows.append({"file": f.name, "check": "tar 목록", "ok": ok, "detail": detail})
+    from .common import sha256_file
+
+    for f, dst in wood_jobs(c):
+        if "md5" in f:
+            import hashlib
+
+            got = hashlib.md5(dst.read_bytes()).hexdigest()
+            ok, kind = got == f["md5"], "md5"
+        else:
+            got = sha256_file(dst)
+            ok, kind = got == f["sha256"], "sha256"
+        rows.append(
+            {"file": f"wood/{dst.name}", "check": kind, "ok": ok, "detail": got}
+        )
     import gzip
 
     with gzip.open(c.cache / "abo_images.csv.gz", "rt") as g:
         n = sum(1 for _ in g) - 1
     rows.append(
-        {"file": "abo_images.csv.gz", "check": "gzip 읽기", "ok": n > 0, "detail": f"{n} rows"}
+        {
+            "file": "abo_images.csv.gz",
+            "check": "gzip 읽기",
+            "ok": n > 0,
+            "detail": f"{n} rows",
+        }
     )
     z = zipfile.ZipFile(c.cache / "lvis_v1_val.json.zip")
     head = z.open(z.namelist()[0]).read(400).decode("utf-8", "ignore")
@@ -469,6 +555,12 @@ def st_datasets_verify(c: Ctx):
     )
     lic = []
     for k, v in c.registry.items():
+        if (
+            isinstance(v, dict)
+            and v.get("used_if")
+            and not (c.p.get(v["used_if"]) or {}).get("enabled")
+        ):
+            continue  # 이 프로필에서 쓰지 않는 데이터셋
         if isinstance(v, dict) and "license" in v:
             lic.append(
                 {
@@ -480,6 +572,14 @@ def st_datasets_verify(c: Ctx):
                 }
             )
     for e in c.registry.get("excluded", []):
+        if e.get("skip_if_coco_annotations") and c.p.get("lvis", {}).get(
+            "use_coco_annotations"
+        ):
+            continue  # 이 프로필은 COCO 원본 주석을 공통 클래스에 사용 → '제외' 표기와 맞지 않음
+        if e.get("skip_if_enabled") and (c.p.get(e["skip_if_enabled"]) or {}).get(
+            "enabled"
+        ):
+            continue  # 이 프로필은 해당 데이터셋을 사용
         lic.append(
             {
                 "dataset": e["name"],
@@ -489,15 +589,70 @@ def st_datasets_verify(c: Ctx):
                 "domain_gap": e["reason"],
             }
         )
-    write_csv(c.run / "datasets" / "integrity.csv", rows, ["file", "check", "ok", "detail"])
+    write_csv(
+        c.run / "datasets" / "integrity.csv", rows, ["file", "check", "ok", "detail"]
+    )
     write_csv(
         c.run / "datasets" / "licenses.csv",
         lic,
         ["dataset", "license", "source", "role", "domain_gap"],
     )
     if not all(r["ok"] for r in rows):
-        raise RuntimeError(f"데이터셋 무결성 검사 실패: {[r for r in rows if not r['ok']]}")
+        raise RuntimeError(
+            f"데이터셋 무결성 검사 실패: {[r for r in rows if not r['ok']]}"
+        )
     return {"checked": len(rows)}
+
+
+REUSABLE = (
+    ("lvis_seg", "data.yaml"),
+    ("lvis_test_occ", "occlusion_meta.json"),
+    ("crackseg", "data.yaml"),
+    ("homeobjects", "data.yaml"),
+    ("abo", "abo_manifest.csv"),
+    ("wood_damage", "data.yaml"),
+    ("occluder_bank", "bank_meta.json"),
+    ("lvis_seg_occ", "data.yaml"),
+    ("lvis_test_occ_real", "data.yaml"),
+    # max5: max4 학습 세트(Open Images 보충 + 라벨 누락 보정 표)와 Open Images 시험을 그대로 재사용
+    ("lvis_seg_x4", "data.yaml"),
+    ("oi_test", "openimages_test_stats.json"),
+)
+
+
+def _reuse_component(c: Ctx, name: str, marker: str) -> bool:
+    """프로필 reuse_datasets {from, components}: 이전 실행이 같은 설정으로 만든 전처리 결과를
+    심볼릭 링크로
+    재사용한다(다시 내려받거나 만들지 않음 → 시간 절약, 같은 테스트 사진 → 이전 결과와 직접 비교).
+    재사용할 폴더가 없거나 링크를 만들 수 없으면 기록을 남기고 새로 만든다(실패로 숨기지 않음)."""
+    r = c.p.get("reuse_datasets") or {}
+    dst = c.ds / name
+    if (dst / marker).exists() or name not in (r.get("components") or []):
+        return False
+    src = Path(r["from"])
+    src = (src if src.is_absolute() else c.root / src) / name
+    rec = c.state.setdefault("dataset_reuse", {})
+    if not (src / marker).is_file():
+        rec[name] = f"재사용 폴더 없음 → 새로 만듦 ({src})"
+        log(f"  [재사용] {name}: {src} 없음 → 새로 만듦")
+        c.save()
+        return False
+    if dst.exists() or dst.is_symlink():
+        rec[name] = f"대상 폴더가 이미 있음(불완전) → 새로 만듦 ({dst})"
+        c.save()
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.symlink(src.resolve(), dst, target_is_directory=True)
+    except OSError as e:
+        rec[name] = f"링크 실패({e!r}) → 새로 만듦"
+        log(f"  [재사용] {name}: 링크 실패 {e!r} → 새로 만듦")
+        c.save()
+        return False
+    rec[name] = str(src.resolve())
+    c.save()
+    log(f"  [재사용] {name} ← {src.resolve()}")
+    return True
 
 
 def st_preprocess(c: Ctx):
@@ -506,15 +661,93 @@ def st_preprocess(c: Ctx):
     from .datasources.public_sets import build_crackseg, build_homeobjects, extract_visa
 
     out = {}
+    for name, marker in REUSABLE:
+        _reuse_component(c, name, marker)
     if not (c.ds / "lvis_seg" / "data.yaml").is_file():
         out["lvis"] = build_lvis_dataset(
-            cache=c.cache, out=c.ds / "lvis_seg", img_root=c.coco_imgs, tax=c.tax, cfg=c.p["lvis"]
+            cache=c.cache,
+            out=c.ds / "lvis_seg",
+            img_root=c.coco_imgs,
+            tax=c.tax,
+            cfg=c.p["lvis"],
         )
     else:
         out["lvis"] = read_json(c.ds / "lvis_seg" / "dataset_stats.json")
     shutil.copy2(
-        c.ds / "lvis_seg" / "class_availability.csv", c.run / "datasets" / "class_availability.csv"
+        c.ds / "lvis_seg" / "class_availability.csv",
+        c.run / "datasets" / "class_availability.csv",
     )
+    occ = c.p.get("occlusion", {})
+    if occ.get("enabled"):
+        from .datasources.occlusion import (
+            build_occluder_bank,
+            build_occlusion_sets,
+            build_real_occlusion_test,
+            load_occluder_bank,
+            save_examples,
+        )
+
+        bank = []
+        bcfg = occ.get("real_occluders") or {}
+        if bcfg.get("enabled"):
+            bdir = c.ds / "occluder_bank"
+            if not (bdir / "bank_meta.json").is_file():
+                jz = c.cache / (
+                    "lvis_v1_train.json.zip"
+                    if c.p["lvis"].get("use_train_json", True)
+                    else "lvis_v1_val.json.zip"
+                )
+                out["occluder_bank"] = build_occluder_bank(
+                    lvis_json_zip=jz,
+                    train_img_dir=c.ds / "lvis_seg" / "images" / "train",
+                    out=bdir,
+                    max_items=bcfg.get("max_items", 3000),
+                    per_category_cap=bcfg.get("per_category_cap", 400),
+                    min_side=bcfg.get("min_side", 48),
+                    seed=occ.get("seed", 0),
+                )
+            else:
+                out["occluder_bank"] = read_json(bdir / "bank_stats.json")
+            bank = load_occluder_bank(bdir)
+            if not bank:
+                raise RuntimeError(
+                    "실제 물체 가림막을 하나도 만들지 못했습니다(occluder_bank/bank_stats.json "
+                    "확인). "
+                    "프로필의 occlusion.real_occluders를 끄거나 LVIS 주석을 확인하세요."
+                )
+        if not (c.ds / "lvis_seg_occ" / "data.yaml").is_file():
+            out["occlusion"] = build_occlusion_sets(
+                base=c.ds / "lvis_seg",
+                out_train=c.ds / "lvis_seg_occ",
+                out_test=c.ds / "lvis_test_occ",
+                train_fraction=occ["train_fraction"],
+                seed=occ.get("seed", 0),
+                bank=bank,
+                real_prob=float(bcfg.get("train_prob", 0.0)) if bank else 0.0,
+                rfs=occ.get("rfs"),
+            )
+        else:
+            out["occlusion"] = read_json(c.ds / "lvis_seg_occ" / "occlusion_stats.json")
+        save_examples(
+            c.ds / "lvis_test_occ", c.ds / "lvis_seg", c.run / "datasets" / "examples"
+        )
+        if bank and bcfg.get("real_test"):
+            if not (c.ds / "lvis_test_occ_real" / "data.yaml").is_file():
+                out["occlusion_real_test"] = build_real_occlusion_test(
+                    base=c.ds / "lvis_seg",
+                    out_test=c.ds / "lvis_test_occ_real",
+                    bank=bank,
+                    seed=occ.get("seed", 0),
+                )
+            else:
+                out["occlusion_real_test"] = read_json(
+                    c.ds / "lvis_test_occ_real" / "occlusion_stats.json"
+                )
+            save_examples(
+                c.ds / "lvis_test_occ_real",
+                c.ds / "lvis_seg",
+                c.run / "datasets" / "examples_real_occluder",
+            )
     if not (c.ds / "crackseg" / "data.yaml").is_file():
         out["crack"] = build_crackseg(
             zpath=c.cache / "crack-seg.zip",
@@ -539,17 +772,243 @@ def st_preprocess(c: Ctx):
         out["abo"] = build_abo(cache=c.cache, out=c.ds / "abo", cfg=c.p["reid"])
     else:
         out["abo"] = read_json(c.ds / "abo" / "dataset_stats.json")
+    if (c.p["damage"].get("wood_defect") or {}).get("enabled"):
+        from .datasources.wood_damage import build_wood_damage
+
+        if not (c.ds / "wood_damage" / "data.yaml").is_file():
+            jobs = wood_jobs(c)
+            out["wood_damage"] = build_wood_damage(
+                coated_zip=next((d for _, d in jobs if d.suffix == ".zip"), None),
+                vsb_shards=[d for _, d in jobs if d.suffix == ".parquet"],
+                out=c.ds / "wood_damage",
+                cfg=c.p["damage"]["wood_defect"],
+            )
+        else:
+            out["wood_damage"] = read_json(c.ds / "wood_damage" / "dataset_stats.json")
+        wneg = c.p["damage"]["wood_defect"].get("abo_negatives")
+        if wneg:
+            from .datasources.wood_damage import add_abo_negatives
+
+            if not (c.ds / "wood_damage_abo" / "data.yaml").is_file():
+                out["wood_damage_abo"] = add_abo_negatives(
+                    base=c.ds / "wood_damage",
+                    out=c.ds / "wood_damage_abo",
+                    abo_root=c.ds / "abo",
+                    counts=wneg,
+                    seed=c.p["damage"]["wood_defect"].get("seed", 0),
+                )
+            else:
+                out["wood_damage_abo"] = read_json(
+                    c.ds / "wood_damage_abo" / "dataset_stats.json"
+                )
     if c.p["damage"].get("visa_categories"):
         out["visa"] = extract_visa(
             tar_path=c.cache / "VisA_20220922.tar",
             out=c.data / "datasets" / "visa",
             categories=c.p["damage"]["visa_categories"],
         )
+    out.update(_build_x4(c))
+    out.update(_build_x5(c))
+    out["reuse"] = c.state.get("dataset_reuse") or {}
     write_json(c.run / "datasets" / "dataset_stats.json", out)
     return {
-        k: (v.get("images_written") or v.get("images") or v.get("per_split") or v.get("categories"))
+        k: (
+            v.get("images_written")
+            or v.get("images")
+            or v.get("per_split")
+            or v.get("categories")
+            or v.get("images_per_split")
+            or v.get("train_occluded_copies")
+            or v.get("items")
+            or v.get("abo_negatives_added")
+            or v
+        )
         for k, v in out.items()
+        if isinstance(v, dict)
     }
+
+
+X4 = "lvis_seg_x4"
+
+
+def _x4_enabled(c: Ctx) -> bool:
+    return bool(
+        (c.p.get("openimages") or {}).get("enabled")
+        or (c.p.get("fed_loss") or {}).get("enabled")
+    )
+
+
+def _link_tree(src: Path, dst: Path) -> int:
+    """src 폴더의 파일을 dst에 하드링크(안 되면 복사). 원본은 건드리지 않는다."""
+    n = 0
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in src.iterdir():
+        if not f.is_file():
+            continue
+        t = dst / f.name
+        if t.exists():
+            continue
+        try:
+            os.link(f.resolve(), t)
+        except OSError:
+            shutil.copy2(f, t)
+        n += 1
+    return n
+
+
+def _build_x4(c: Ctx) -> dict:
+    """max4 학습 세트 lvis_seg_x4 = (가림 학습 세트 또는 LVIS 학습 세트) + Open Images 윤곽 보충
+    + 사진별 '빠짐없이 확인된 품목' 표(fed_valid.json). 검증·테스트는 원래 폴더를 그대로 가리킨다.
+    Open Images validation 수작업 마스크로 재현율 중심 시험 세트 oi_test도 만든다."""
+    if not _x4_enabled(c):
+        return {}
+    import yaml
+
+    from .datasources.fed_labels import lvis_valid_table, write_fed_table
+
+    oi = c.p.get("openimages") or {}
+    fed = c.p.get("fed_loss") or {}
+    base = c.ds / (
+        "lvis_seg_occ"
+        if (c.ds / "lvis_seg_occ" / "data.yaml").is_file()
+        else "lvis_seg"
+    )
+    x4 = c.ds / X4
+    names = load_yaml(c.ds / "lvis_seg" / "data.yaml")["names"]
+    names = (
+        [names[k] for k in sorted(names)] if isinstance(names, dict) else list(names)
+    )
+    out = {}
+    if (x4 / "data.yaml").is_file():
+        out["x4"] = read_json(x4 / "x4_stats.json")
+    else:
+        n_link = {
+            "images": _link_tree(base / "images" / "train", x4 / "images" / "train"),
+            "labels": _link_tree(base / "labels" / "train", x4 / "labels" / "train"),
+        }
+        st = {"base_train": str(base.resolve()), "linked_from_base": n_link}
+        oi_files = []
+        if oi.get("enabled"):
+            from .datasources.openimages_seg import build_openimages_split
+
+            r = build_openimages_split(
+                split="train",
+                cache=c.cache,
+                out=x4,
+                out_split="train",
+                names=names,
+                class_map=oi["class_map"],
+                cfg=oi,
+                seed=oi.get("seed", 0),
+            )
+            st["openimages_train"] = r["stats"]
+            oi_files = r["files"]
+        if fed.get("enabled"):
+            jname = (
+                "lvis_v1_train.json.zip"
+                if c.p["lvis"].get("use_train_json", True)
+                else "lvis_v1_val.json.zip"
+            )
+            valid, fst = lvis_valid_table(
+                lvis_json_zips=[c.cache / jname], lvis_ds=c.ds / "lvis_seg", tax=c.tax
+            )
+            for f in oi_files:
+                valid[Path(f).stem] = []  # Open Images: 확인된 품목 없음(양성만 학습)
+            fst["openimages_images_positive_only"] = len(oi_files)
+            write_fed_table(x4 / "fed_valid.json", names, valid, fst)
+            st["fed_valid"] = fst
+        bdata = load_yaml(base / "data.yaml")
+        broot = Path(bdata["path"])
+        d = {
+            "path": str(x4.resolve()),
+            "train": "images/train",
+            "val": str((broot / bdata["val"]).resolve()),
+            "test": str((broot / bdata.get("test", "images/test")).resolve()),
+            "names": dict(enumerate(names)),
+        }
+        if fed.get("enabled"):
+            d["fed_valid"] = "fed_valid.json"
+            d["fed_unverified_weight"] = float(fed.get("unverified_weight", 0.0))
+        st["train_images_total"] = sum(1 for _ in (x4 / "images" / "train").iterdir())
+        write_json(x4 / "x4_stats.json", st)
+        (x4 / "data.yaml").write_text(
+            yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8"
+        )
+        out["x4"] = st
+    if oi.get("enabled") and oi.get("test", True):
+        if (c.ds / "oi_test" / "data.yaml").is_file():
+            out["oi_test"] = read_json(c.ds / "oi_test" / "openimages_test_stats.json")
+        else:
+            from .datasources.openimages_seg import build_openimages_test
+
+            out["oi_test"] = build_openimages_test(
+                cache=c.cache,
+                out=c.ds / "oi_test",
+                names=names,
+                class_map=oi["class_map"],
+                cfg=oi,
+                seed=oi.get("seed", 0),
+            )
+    return out
+
+
+X5 = "lvis_seg_x5"
+
+
+def _x5_enabled(c: Ctx) -> bool:
+    return bool((c.p.get("x5") or {}).get("enabled"))
+
+
+def _build_x5(c: Ctx) -> dict:
+    """max5 학습 세트 lvis_seg_x5 = lvis_seg_x4 + 문(HomeObjects 상자 근사) + 직접 라벨한 방 사진.
+    문 시험 세트 door_test(HomeObjects val)도 만든다. 자세한 규칙은 datasources/x5.py."""
+    if not _x5_enabled(c):
+        return {}
+    from .datasources.x5 import build_door_test, build_x5
+
+    cfg = c.p["x5"]
+    if not (c.ds / X4 / "data.yaml").is_file():
+        raise RuntimeError(
+            f"max5 학습 세트의 바탕인 max4 학습 세트가 없습니다: {c.ds / X4}"
+        )
+    hz = c.cache / "homeobjects-3K.zip"
+    door = bool(cfg.get("door"))
+    if door and not hz.is_file():
+        raise RuntimeError(f"문 학습에 필요한 HomeObjects-3K 압축이 없습니다: {hz}")
+    own = []
+    for o in cfg.get("own_labels") or []:
+        coco, imgs = c.root / o["coco"], c.root / o["images"]
+        if not coco.is_file() or not imgs.is_dir():
+            raise RuntimeError(f"직접 라벨 파일이 없습니다: {coco} / {imgs}")
+        own.append(
+            {
+                "coco": coco,
+                "images": imgs,
+                "repeat": o.get("repeat", 1),
+                "prefix": o.get("prefix", "own_"),
+            }
+        )
+    out = {}
+    x5 = c.ds / X5
+    if (x5 / "data.yaml").is_file():
+        out["x5"] = read_json(x5 / "x5_stats.json")
+    else:
+        out["x5"] = build_x5(
+            x4=c.ds / X4,
+            out=x5,
+            homeobjects_zip=hz if door else None,
+            own=own,
+            add_names=["door"] if door else [],
+            link_tree=_link_tree,
+        )
+    if door:
+        if (c.ds / "door_test" / "data.yaml").is_file():
+            out["door_test"] = read_json(c.ds / "door_test" / "door_test_stats.json")
+        else:
+            out["door_test"] = build_door_test(
+                homeobjects_zip=hz, out=c.ds / "door_test"
+            )
+    return out
 
 
 def st_split_check(c: Ctx):
@@ -557,14 +1016,28 @@ def st_split_check(c: Ctx):
 
     def names(d, s):
         return (
-            {p.name for p in (d / "images" / s).glob("*")} if (d / "images" / s).is_dir() else set()
+            {p.name for p in (d / "images" / s).glob("*")}
+            if (d / "images" / s).is_dir()
+            else set()
         )
 
-    for key in ["lvis_seg", "crackseg", "homeobjects"]:
+    for key in [
+        "lvis_seg",
+        "crackseg",
+        "homeobjects",
+        "wood_damage",
+        "wood_damage_abo",
+    ]:
         d = c.ds / key
         if not d.is_dir():
             continue
-        tr, va, te = names(d, "train"), names(d, "val"), names(d, "test")
+        tr, va = names(d, "train"), names(d, "val")
+        te = (
+            names(d, "test")
+            | names(d, "test_coated")
+            | names(d, "test_vsb")
+            | names(d, "test_abo_normal")
+        )
         rep[key] = {
             "train": len(tr),
             "val": len(va),
@@ -589,7 +1062,9 @@ def st_split_check(c: Ctx):
         "groups_in_multiple_splits": sum(1 for v in gr.values() if len(v) > 1),
     }
     rep["input_video_in_training"] = False
-    rep["note"] = "언니방영상.mp4는 어떤 학습 데이터에도 쓰지 않음(입력 영상은 추론·검수 전용)"
+    rep["note"] = (
+        "언니방영상.mp4는 어떤 학습 데이터에도 쓰지 않음(입력 영상은 추론·검수 전용)"
+    )
     write_json(c.run / "datasets" / "split_report.json", rep)
     bad = [
         k
@@ -613,9 +1088,18 @@ def _best_val(run_dir: Path, key="metrics/mAP50-95(M)"):
         import csv
 
         with open(p, encoding="utf-8") as f:
-            rows = [{k.strip(): v.strip() for k, v in r.items()} for r in csv.DictReader(f)]
+            rows = [
+                {k.strip(): v.strip() for k, v in r.items()} for r in csv.DictReader(f)
+            ]
     vals = [float(r[key]) for r in rows if r.get(key) not in (None, "")]
     return max(vals) if vals else None
+
+
+def seg_tag(m: dict) -> str:
+    """모델 이름 + 학습 데이터 표시 (합성 천 가림 학습이면 _occ, max4 세트면 tag_suffix 예: _x4)."""
+    return (
+        m["name"] + ("_occ" if m.get("occlusion") else "") + (m.get("tag_suffix") or "")
+    )
 
 
 def st_train_detection(c: Ctx):
@@ -624,28 +1108,72 @@ def st_train_detection(c: Ctx):
     common = c.p["train_common"]
     res = {}
     for m in c.p["seg_models"]:
-        c.monitor.stage = f"train_{m['name']}"
+        tag = seg_tag(m)
+        c.monitor.stage = f"train_{tag}"
+        ds = "lvis_seg_occ" if m.get("occlusion") else "lvis_seg"
+        trainer = None
+        if _x4_enabled(c):
+            xs = X5 if _x5_enabled(c) else X4
+            if not (c.ds / xs / "data.yaml").is_file():
+                raise RuntimeError(
+                    f"학습 세트가 없습니다: {c.ds / xs} (preprocess 단계 확인)"
+                )
+            ds = xs
+            data_yaml = c.ds / xs / "data.yaml"
+            if (c.p.get("fed_loss") or {}).get("enabled"):
+                from .detection.fed_train import FedSegTrainer
+
+                trainer = FedSegTrainer
+                if (
+                    m.get("fed_unverified_weight") is not None
+                ):  # 모델별 값 → 데이터 설정 사본
+                    import yaml
+
+                    d = load_yaml(data_yaml)
+                    d["fed_unverified_weight"] = float(m["fed_unverified_weight"])
+                    data_yaml = c.ds / xs / f"data_{tag}.yaml"
+                    data_yaml.write_text(
+                        yaml.safe_dump(d, allow_unicode=True, sort_keys=False),
+                        encoding="utf-8",
+                    )
+        else:
+            data_yaml = c.ds / ds / "data.yaml"
         r = train_yolo(
             weights=str(c.pre / f"{m['name']}.pt"),
-            data_yaml=c.ds / "lvis_seg" / "data.yaml",
+            data_yaml=data_yaml,
             project=c.run / "models" / "yolo",
-            name=f"lvis_{m['name']}",
+            name=f"lvis_{tag}",
             epochs=m["epochs"],
             batch=m["batch"],
             imgsz=m["imgsz"],
             device=c.ydev,
             common=common,
+            trainer=trainer,
         )
         r["val_mask_mAP50_95_best"] = _best_val(r["run_dir"])
-        res[f"B1_{m['name']}"] = r
+        r["train_data"] = ds
+        r["trainer"] = trainer.__name__ if trainer else "Ultralytics 기본"
+        r["data_yaml"] = str(data_yaml)
+        if trainer is not None:
+            r["fed_unverified_weight"] = load_yaml(data_yaml).get(
+                "fed_unverified_weight"
+            )
+        fs = Path(r["run_dir"]) / "fed_loss_stats.json"
+        if fs.is_file():
+            r["fed_loss_last"] = read_json(fs)[-1]
+        res[f"B1_{tag}"] = r
     best = max(res, key=lambda k: res[k]["val_mask_mAP50_95_best"] or -1)
     c.set("seg_models", res)
     c.set(
         "best_b1",
-        {"label": best, "weights": res[best]["best_pt"], "rule": "검증(val) mask mAP50-95 최고"},
+        {
+            "label": best,
+            "weights": res[best]["best_pt"],
+            "rule": "검증(val) mask mAP50-95 최고",
+        },
     )
     ho = c.p.get("homeobjects", {})
-    if ho.get("enabled"):
+    if ho.get("enabled") and ho.get("train_det", True):
         m = ho["det_model"]
         c.monitor.stage = "train_homeobjects_det"
         r = train_yolo(
@@ -665,7 +1193,12 @@ def st_train_detection(c: Ctx):
         "seg_models": {
             k: {
                 kk: v[kk]
-                for kk in ("epochs_completed", "batch", "best_pt", "val_mask_mAP50_95_best")
+                for kk in (
+                    "epochs_completed",
+                    "batch",
+                    "best_pt",
+                    "val_mask_mAP50_95_best",
+                )
             }
             for k, v in res.items()
         },
@@ -682,11 +1215,12 @@ def estimate_other_profiles(c: Ctx, res: dict) -> dict:
     out = {
         "basis": f"{c.p['profile']} 실행 실측 epoch 시간, 학습 이미지 {n_train}장, 장치 {c.dev}",
         "method": "초/이미지/epoch × (목표 imgsz/실측 imgsz)^2 × 목표 이미지 수 × epoch — "
-        "추정(데이터 로딩·검증 비중 차이로 오차 큼)",
+        "추정(데이터 로딩·검증 비중 차이로 오차 큼). 다른 프로필은 이미지 '상한값'을 써서 과대 "
+        "추정될 수 있음",
     }
     per = {}
     for m in c.p["seg_models"]:
-        r = res.get(f"B1_{m['name']}", {})
+        r = res.get(f"B1_{seg_tag(m)}", {})
         et = [x for x in (r.get("epoch_times_sec") or []) if x and x > 0]
         if et and n_train:
             per[m["name"]] = (float(np.median(et)) / n_train, m["imgsz"])
@@ -697,14 +1231,20 @@ def estimate_other_profiles(c: Ctx, res: dict) -> dict:
             base = per.get(m["name"]) or (next(iter(per.values())) if per else None)
             if not base:
                 continue
-            s = base[0] * (m["imgsz"] / base[1]) ** 2 * P["lvis"]["max_train_images"] * m["epochs"]
+            n_img = P["lvis"]["max_train_images"] if prof != c.p["profile"] else n_train
+            if m.get("occlusion"):
+                n_img *= 1 + P.get("occlusion", {}).get("train_fraction", 0)
+            s = base[0] * (m["imgsz"] / base[1]) ** 2 * n_img * m["epochs"]
             if m["name"] not in per:
-                s *= {"yolo11s-seg": 2.0, "yolo11m-seg": 4.0}.get(
+                s *= {"yolo11s-seg": 2.0, "yolo11m-seg": 4.0, "yolo11l-seg": 5.0}.get(
                     m["name"], 1.0
                 )  # 측정 없는 크기는 대략 배수(근거 약함)
             det[m["name"]] = round(s / 3600, 2)
             tot += s
-        out[prof] = {"seg_training_hours_estimate": round(tot / 3600, 2), "per_model_hours": det}
+        out[prof] = {
+            "seg_training_hours_estimate": round(tot / 3600, 2),
+            "per_model_hours": det,
+        }
     write_json(c.run / "env" / "time_estimate.json", out)
     log(
         f"  학습 시간 추정(세그멘테이션만, {out['basis']}): "
@@ -746,12 +1286,34 @@ def st_train_reid(c: Ctx):
 
     E, bb = _embedders(c, with_trained=False)
     c.monitor.stage = "train_reid"
-    tr = train_head(
-        bb=bb, abo_root=c.ds / "abo", out_dir=c.run / "models" / "reid", cfg=c.p["reid"]
-    )
+    prev = (c.p.get("compare_previous") or {}).get("reid_head")
+    if (c.p["reid"].get("finetune") or {}).get("enabled"):
+        from .reidentification.train_reid import train_finetune
+
+        tr = train_finetune(
+            bb=bb,
+            abo_root=c.ds / "abo",
+            out_dir=c.run / "models" / "reid",
+            cfg=c.p["reid"],
+            init_head=(c.root / prev) if prev else None,
+        )
+    else:
+        tr = train_head(
+            bb=bb,
+            abo_root=c.ds / "abo",
+            out_dir=c.run / "models" / "reid",
+            cfg=c.p["reid"],
+        )
     E, bb = _embedders(c)
-    rows = read_manifest(c.ds / "abo" / "abo_manifest.csv")
     out = {"train": tr, "methods": {}}
+    if prev:
+        if (c.root / prev).is_file():
+            from .reidentification.embedders import TrainedEmbedder
+
+            E["trained_prev"] = TrainedEmbedder(bb, c.root / prev)
+        else:
+            out["previous_model_note"] = f"이전 재식별 헤드 없음 → 비교 생략: {prev}"
+    rows = read_manifest(c.ds / "abo" / "abo_manifest.csv")
     for split in ("val", "test"):
         rs = [r for r in rows if r["split"] == split]
         imgs = [imread(c.ds / "abo" / r["path"]) for r in rs]
@@ -763,12 +1325,15 @@ def st_train_reid(c: Ctx):
             rec = out["methods"].setdefault(name, {})
             rec[split] = {
                 **m,
-                "pair_auroc": round(auroc(s, y), 4) if auroc(s, y) is not None else None,
+                "pair_auroc": round(auroc(s, y), 4)
+                if auroc(s, y) is not None
+                else None,
             }
             if split == "val":
                 rec["val_threshold"] = best_threshold(s, y)
     out["note"] = (
-        "hist·dinov2는 학습 없는 기준선(사전학습 특징+유사도), trained는 ABO triplet 학습 결과. "
+        "hist·dinov2는 학습 없는 기준선(사전학습 특징+유사도), trained는 ABO triplet 학습 결과, "
+        "trained_prev는 이전 실행 학습 헤드를 같은 테스트로 다시 채점한 값. "
         "평가는 ABO 테스트 상품(학습과 그룹 단위로 분리)의 다른 사진 검색"
     )
     (c.run / "eval" / "reid").mkdir(parents=True, exist_ok=True)
@@ -776,7 +1341,11 @@ def st_train_reid(c: Ctx):
     tab = [
         {
             "method": k,
-            **{f"{s}_{kk}": vv for s in ("val", "test") for kk, vv in v.get(s, {}).items()},
+            **{
+                f"{s}_{kk}": vv
+                for s in ("val", "test")
+                for kk, vv in v.get(s, {}).items()
+            },
             "val_threshold": v.get("val_threshold", {}).get("threshold"),
         }
         for k, v in out["methods"].items()
@@ -814,7 +1383,12 @@ def st_matching_b3(c: Ctx):
     )
     Ev = embed_scenarios(val, c.ds / "abo", E_)
     Et = embed_scenarios(test, c.ds / "abo", E_)
-    res = {"count_only": {"threshold": None, "test": summarize(run(test, Et, "count_only", None))}}
+    res = {
+        "count_only": {
+            "threshold": None,
+            "test": summarize(run(test, Et, "count_only", None)),
+        }
+    }
     for m in E_:
         t = tune_threshold(val, Ev, m)
         res[m] = {
@@ -832,11 +1406,18 @@ def st_matching_b3(c: Ctx):
     }
     (c.run / "eval" / "matching").mkdir(parents=True, exist_ok=True)
     write_json(c.run / "eval" / "matching" / "b3_eval.json", out)
-    tab = [{"method": k, "threshold": v["threshold"], **v["test"]} for k, v in res.items()]
-    write_csv(c.run / "eval" / "matching" / "b3_comparison.csv", tab, list(tab[0].keys()))
+    tab = [
+        {"method": k, "threshold": v["threshold"], **v["test"]} for k, v in res.items()
+    ]
+    write_csv(
+        c.run / "eval" / "matching" / "b3_comparison.csv", tab, list(tab[0].keys())
+    )
     c.set("b3", {k: {"threshold": v["threshold"]} for k, v in res.items()})
     return {
-        k: {kk: v["test"][kk] for kk in ("missing_f1", "false_missing_rate", "match_accuracy")}
+        k: {
+            kk: v["test"][kk]
+            for kk in ("missing_f1", "false_missing_rate", "match_accuracy")
+        }
         for k, v in res.items()
     }
 
@@ -844,6 +1425,16 @@ def st_matching_b3(c: Ctx):
 def st_damage_b4(c: Ctx):
     from .damage_stage import run_damage
 
+    if c.p["damage"].get("skip"):
+        r = {
+            "status": "생략",
+            "reason": c.p["damage"].get("skip_reason")
+            or "프로필에서 손상 학습을 건너뜀",
+        }
+        (c.run / "eval" / "damage").mkdir(parents=True, exist_ok=True)
+        write_json(c.run / "eval" / "damage" / "skipped.json", r)
+        log(f"  손상 학습 생략: {r['reason']}")
+        return r
     return run_damage(c)
 
 
@@ -856,6 +1447,16 @@ def st_eval_detection(c: Ctx):
     models = {"B0_yolo11n-seg_COCO": str(c.pre / "yolo11n-seg.pt")}
     for k, v in c.res("seg_models", {}).items():
         models[k] = v["best_pt"]
+    prev_note = {}
+    for label, rel in (
+        (c.p.get("compare_previous") or {}).get("detection") or {}
+    ).items():
+        pp = c.root / rel
+        if pp.is_file():
+            models[label] = str(pp)
+        else:
+            prev_note[label] = f"가중치 없음 → 비교 생략: {rel}"
+            log(f"  이전 모델 {label}: {rel} 없음 → 비교 생략")
     imgsz = c.p["seg_models"][0]["imgsz"]
     summ = {}
     for label, w in models.items():
@@ -871,6 +1472,138 @@ def st_eval_detection(c: Ctx):
             federated_meta=meta,
             imgsz=imgsz,
         )
+    occ_summ = {}
+    if (c.ds / "lvis_test_occ" / "data.yaml").is_file():
+        occ_meta = read_json(c.ds / "lvis_test_occ" / "occlusion_meta.json")
+        for label, w in models.items():
+            c.monitor.stage = f"eval_occ_{label}"
+            occ_summ[label] = evaluate_model(
+                model_path=w,
+                data_yaml=c.ds / "lvis_test_occ" / "data.yaml",
+                split="test",
+                tax=c.tax,
+                device=c.device,
+                out_dir=c.run / "eval" / "detection" / "lvis_test_occluded" / label,
+                label=label,
+                federated_meta=meta,
+                imgsz=imgsz,
+                occluded=occ_meta,
+            )
+        real_summ = {}
+        if (c.ds / "lvis_test_occ_real" / "data.yaml").is_file():
+            real_meta = read_json(c.ds / "lvis_test_occ_real" / "occlusion_meta.json")
+            for label, w in models.items():
+                c.monitor.stage = f"eval_occreal_{label}"
+                real_summ[label] = evaluate_model(
+                    model_path=w,
+                    data_yaml=c.ds / "lvis_test_occ_real" / "data.yaml",
+                    split="test",
+                    tax=c.tax,
+                    device=c.device,
+                    out_dir=c.run
+                    / "eval"
+                    / "detection"
+                    / "lvis_test_occluded_real"
+                    / label,
+                    label=label,
+                    federated_meta=meta,
+                    imgsz=imgsz,
+                    occluded=real_meta,
+                )
+        tab = []
+        for k, v in occ_summ.items():
+            row = {
+                "model": k,
+                "clean_mask_mAP50_95": summ[k]["all_gt_classes"]["mask_mAP50_95"],
+                "occluded_mask_mAP50_95": v["all_gt_classes"]["mask_mAP50_95"],
+                "occluded_objects_n": v["occluded_objects"]["n"],
+                "occluded_objects_recall_iou50": v["occluded_objects"][
+                    "recall_mask_iou50"
+                ],
+                "occluded_objects_mean_iou_full_outline": v["occluded_objects"][
+                    "mean_best_mask_iou_vs_full_outline"
+                ],
+            }
+            if k in real_summ:
+                rv = real_summ[k]
+                row.update(
+                    {
+                        "real_occluder_mask_mAP50_95": rv["all_gt_classes"][
+                            "mask_mAP50_95"
+                        ],
+                        "real_occluder_objects_n": rv["occluded_objects"]["n"],
+                        "real_occluder_objects_recall_iou50": rv["occluded_objects"][
+                            "recall_mask_iou50"
+                        ],
+                        "real_occluder_objects_mean_iou_full_outline": rv[
+                            "occluded_objects"
+                        ]["mean_best_mask_iou_vs_full_outline"],
+                    }
+                )
+            tab.append(row)
+        write_csv(
+            c.run / "eval" / "detection" / "occlusion_comparison.csv",
+            tab,
+            list(tab[0].keys()),
+        )
+        c.set("occlusion_eval", tab)
+    oi_summ = {}
+    if (c.ds / "oi_test" / "data.yaml").is_file():
+        oi_meta = read_json(c.ds / "oi_test" / "test_federated_meta.json")
+        for label, w in models.items():
+            c.monitor.stage = f"eval_oi_{label}"
+            oi_summ[label] = evaluate_model(
+                model_path=w,
+                data_yaml=c.ds / "oi_test" / "data.yaml",
+                split="test",
+                tax=c.tax,
+                device=c.device,
+                out_dir=c.run / "eval" / "detection" / "oi_test" / label,
+                label=label,
+                federated_meta=oi_meta,
+                imgsz=imgsz,
+            )
+        c.set(
+            "oi_test_eval",
+            {
+                k: {**v["all_gt_classes"], **(v.get("micro_at_operating_point") or {})}
+                for k, v in oi_summ.items()
+            },
+        )
+    door_eval = {}
+    if (c.ds / "door_test" / "data.yaml").is_file():
+        from .datasources.x5 import door_confusion
+
+        dmeta = read_json(c.ds / "door_test" / "door_test_meta.json")
+        for label, w in models.items():
+            c.monitor.stage = f"eval_door_{label}"
+            ev = evaluate_model(
+                model_path=w,
+                data_yaml=c.ds / "door_test" / "data.yaml",
+                split="test",
+                tax=c.tax,
+                device=c.device,
+                out_dir=c.run / "eval" / "detection" / "door_test" / label,
+                label=label,
+                federated_meta=dmeta,
+                imgsz=imgsz,
+                with_masks=False,
+            )
+            door_eval[label] = {
+                "door_box_mAP50": ev["all_gt_classes"]["box_mAP50"],
+                "door_box_mAP50_95": ev["all_gt_classes"]["box_mAP50_95"],
+                "supports_door": "door" in ev["supported_classes"],
+                "confusion": door_confusion(
+                    model_path=w,
+                    test_dir=c.ds / "door_test",
+                    device=c.device,
+                    imgsz=imgsz,
+                ),
+            }
+        write_json(
+            c.run / "eval" / "detection" / "door_test" / "door_eval.json", door_eval
+        )
+        c.set("door_eval", door_eval)
     b0_supported = set(summ["B0_yolo11n-seg_COCO"]["supported_classes"])
     common = sorted(set(final) & b0_supported)
     new = sorted(set(final) - b0_supported)
@@ -897,7 +1630,24 @@ def st_eval_detection(c: Ctx):
         "common_classes": common,
         "new_classes": new,
         "homeobjects_test": {k: v["all_gt_classes"] for k, v in ho.items()},
+        "occluded_test": {
+            k: {**v["all_gt_classes"], "occluded_objects": v["occluded_objects"]}
+            for k, v in occ_summ.items()
+        },
+        "previous_models_note": prev_note,
+        "oi_test": c.res("oi_test_eval") or {},
+        "door_test": {
+            k: {kk: v[kk] for kk in ("door_box_mAP50", "supports_door")}
+            | {"confusion": v["confusion"].get("counts")}
+            for k, v in door_eval.items()
+        },
     }
+
+
+def st_llm_compare(c: Ctx):
+    from .llm_compare import run_stage
+
+    return run_stage(c)
 
 
 def st_eval_tracking(c: Ctx):
@@ -937,7 +1687,8 @@ def st_eval_tracking(c: Ctx):
         confirm_conf=lst["confirm_min_mean_conf"],
         hist_cfg=hist_cfg,
     )
-    grid = [round(x, 2) for x in np.arange(0.5, 0.96, 0.05)]
+    g0 = float(tb.get("thr_grid_min", 0.5))
+    grid = [round(x, 2) for x in np.arange(g0, 0.96, 0.05)]
     vrows = run_bench(
         seq_images=val_imgs,
         lbl_dir=c.ds / "lvis_seg" / "labels" / "val",
@@ -955,9 +1706,16 @@ def st_eval_tracking(c: Ctx):
         for m in emb:
             cand = [r for r in vag if r["detector"] == d and r["relink"] == m]
             if cand:
-                thr[(d, m)] = max(cand, key=lambda r: (r["item_f1"] or 0, r["mot_IDF1"] or 0))[
-                    "threshold"
-                ]
+                # 동률이면 높은 임계값(덜 합침): 다른 물건을 합치면 물품이 사라지지만, 덜 합치면
+                # 중복으로 보여 사용자가 고칠 수 있다. (max4: 0.30~0.75가 동률이라 0.30이 뽑혔음)
+                thr[(d, m)] = max(
+                    cand,
+                    key=lambda r: (
+                        r["item_f1"] or 0,
+                        r["mot_IDF1"] or 0,
+                        float(r["threshold"]),
+                    ),
+                )["threshold"]
     trows = []
     for d, w in dets.items():
         th = {m: thr.get((d, m)) for m in emb}
@@ -1005,7 +1763,13 @@ def st_eval_tracking(c: Ctx):
 
 
 def st_video_reanalysis(c: Ctx):
-    from .video_items import build_item_json, embed_tracks, embedding_relink
+    from .builtin import find_builtin_units, track_map_from_items
+    from .video_items import (
+        build_item_json,
+        effective_relink_threshold,
+        embed_tracks,
+        embedding_relink,
+    )
 
     vdir = c.run / "video"
     b1 = c.res("best_b1")
@@ -1042,11 +1806,11 @@ def st_video_reanalysis(c: Ctx):
     E, _ = _embedders(c)
     method = "trained" if "trained" in E else "dinov2"
     thr = (c.res("tracking_thresholds") or {}).get(f"B1|{method}")
-    if thr is None:
-        thr = 0.8
+    thr = effective_relink_threshold(thr)  # 하한 0.85 (video_items.py 설명 참고)
     Z = embed_tracks(run1, E[method])
     np.savez(run1 / f"item_embeddings_{method}.npz", **Z)
-    embedding_relink(run1, Z, thr, run1 / f"relink_{method}", method)
+    relinked = embedding_relink(run1, Z, thr, run1 / f"relink_{method}", method)
+    builtin = find_builtin_units(run1 / "frames.jsonl", track_map_from_items(relinked))
     vid = c.p["input_video_id"]
     api = c.run / "api"
     run0 = vdir / "B0" / "B0"
@@ -1079,7 +1843,21 @@ def st_video_reanalysis(c: Ctx):
         emb_keys={k: k for k in Z},
         out_path=api / "items_B2_final.json",
         rel_base="video/B1/B1",
+        builtin=builtin,
     )
+    from .ai2_adapter import build_measurement_input, write_job
+
+    ai2 = write_job(
+        api,
+        build_measurement_input(
+            run1,
+            run1 / f"relink_{method}" / "items.csv",
+            vid,
+            embeddings_npz=run1 / f"item_embeddings_{method}.npz",
+            relink_threshold=thr,
+        ),
+    )
+    log(f"  AI 2 측정 입력: {ai2}")
     from collections import Counter
 
     def cnt(p):
@@ -1109,6 +1887,8 @@ def st_video_reanalysis(c: Ctx):
         "B2_items": doc["n_items"],
         "relink_method": method,
         "relink_threshold": thr,
+        "excluded_builtin": doc["n_excluded_builtin"],
+        "ai2_job": ai2,
         "accuracy": "미측정 (정답 목록 없음 — 검수표 작성 후 evaluate_list.py로 채점)",
     }
 
@@ -1133,13 +1913,22 @@ def st_package(c: Ctx):
         shutil.copy2(v["best_pt"], out / f"{k}_best.pt")
         copied.append(f"{k}_best.pt")
     if c.res("homeobj_det"):
-        shutil.copy2(c.res("homeobj_det")["best_pt"], out / "B1_homeobjects_det_best.pt")
+        shutil.copy2(
+            c.res("homeobj_det")["best_pt"], out / "B1_homeobjects_det_best.pt"
+        )
         copied.append("B1_homeobjects_det_best.pt")
     if c.res("crack"):
         shutil.copy2(c.res("crack")["best_pt"], out / "B4_crack_seg_best.pt")
         copied.append("B4_crack_seg_best.pt")
+    if c.res("wood_damage"):
+        shutil.copy2(
+            c.res("wood_damage")["best_pt"], out / "B4_wood_damage_det_best.pt"
+        )
+        copied.append("B4_wood_damage_det_best.pt")
     if (c.run / "models" / "reid" / "best.pt").is_file():
-        shutil.copy2(c.run / "models" / "reid" / "best.pt", out / "B2_reid_head_best.pt")
+        shutil.copy2(
+            c.run / "models" / "reid" / "best.pt", out / "B2_reid_head_best.pt"
+        )
         copied.append("B2_reid_head_best.pt")
     write_json(
         out / "README.json",
@@ -1205,6 +1994,11 @@ def run(
     log(f"=== 실행 {run_dir.name} (프로필 {profile_name}) ===")
     started = from_stage is None
     c.monitor.start("init")
+    snap = None
+    if (prof.get("snapshot") or {}).get("every_hours"):
+        from .snapshot import Snapshotter
+
+        snap = Snapshotter(run_dir, float(prof["snapshot"]["every_hours"])).start()
     try:
         for s in STAGES:
             if only and s not in only:
@@ -1270,6 +2064,8 @@ def run(
                     ["stage", "name_ko", "status", "seconds", "start", "end", "error"],
                 )
     finally:
+        if snap:
+            snap.stop()
         c.monitor.stop()
         write_json(
             run_dir / "logs" / "gpu_usage_summary.json",
@@ -1281,10 +2077,18 @@ def run(
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="짐싹 전체 자동 학습·평가 파이프라인")
-    ap.add_argument("--profile", default="standard", choices=["smoke", "standard", "full", "max"])
+    ap.add_argument(
+        "--profile",
+        default="standard",
+        choices=["smoke", "standard", "full", "max", "max3", "max4", "max5"],
+    )
     ap.add_argument("--resume", default=None, help="재개할 run 이름 또는 latest")
-    ap.add_argument("--from-stage", default=None, choices=STAGES, help="이 단계부터 다시 실행")
-    ap.add_argument("--only", nargs="*", default=None, choices=STAGES, help="지정한 단계만 실행")
+    ap.add_argument(
+        "--from-stage", default=None, choices=STAGES, help="이 단계부터 다시 실행"
+    )
+    ap.add_argument(
+        "--only", nargs="*", default=None, choices=STAGES, help="지정한 단계만 실행"
+    )
     ap.add_argument(
         "--allow-cpu",
         action="store_true",

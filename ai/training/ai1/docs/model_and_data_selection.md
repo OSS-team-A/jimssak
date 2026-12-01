@@ -1,6 +1,6 @@
 # 공개 데이터셋·모델 선정 근거
 
-조사일 2026-11-25. 아래 '확인' 표시는 개발 PC에서 실제 HTTP 요청·파일 열기로 확인한 것이다. 서버에서 다시 받은 파일의
+조사일 2026-11-25 (목재 결함·LLM 비교 항목 2026-11-26 추가). 아래 '확인' 표시는 개발 PC에서 실제 HTTP 요청·파일 열기로 확인한 것이다. 서버에서 다시 받은 파일의
 크기·무결성·라이선스 파일은 실행 결과의 `datasets/integrity.csv`, `datasets/licenses.csv`, `datasets/downloads.jsonl`에 남는다.
 
 ## 1. 선택한 데이터셋
@@ -12,6 +12,8 @@
 | **HomeObjects-3K** | 실내 가구 객체 탐지(박스) 학습, 실내 도메인 독립 테스트, 옷장(wardrobe) 보완 | 409.4MB zip | AGPL-3.0 (Ultralytics 문서 dataset license 필드) | YOLO 박스(마스크 없음) | 2,689장(train 2,285 / val 404), 12클래스 | 촬영 공간 정보 없음 → train 안 검증 분리가 같은 방을 공유할 수 있음 |
 | **crack-seg** | 균열 손상 세그멘테이션 학습·평가 (B4) | 96.1MB zip | Public Domain Mark 1.0 (Ultralytics 문서) | YOLO 다각형 | 4,029장(train 3,717 / val 200 / test 112). train은 원본 1,238장의 증강본(확인), 분할 간 원본 중복 0(확인) | 도로·벽 균열 — 가구 손상과 재질·형태 다름 |
 | **ABO** | 재식별(같은 상품 다중 시점) 학습·평가, 전후 매칭 합성 평가, 합성 손상 기반 이미지 | listings 87.5MB, images.csv.gz 6.4MB, 이미지 개별(최대 256px) | CC BY 4.0 (홈페이지 + tar 안 LICENSE-CC-BY-4.0.txt 확인) | 상품 메타데이터 JSON | listing 147,702개. 가구 관련: CHAIR 2,100 / SOFA 1,199 / TABLE 936 / LAMP 544 / SUITCASE 429 / OTTOMAN 403 / STOOL_SEATING 393 등(확인) | 카탈로그 사진(흰 배경·연출·치수 도면 섞임). 실제 방 영상과 조명·가림·흐림이 다름 |
+| **도장 목재 표면 결함** (Zenodo 15679291) | 목재 손상(구멍·기포·균열·긁힘) 박스 탐지 학습·평가 (max) | OriginalDataset.zip 19.2MB (md5 확인) | CC BY 4.0 (Zenodo 레코드 license 필드, 2026-11-26 확인) | YOLO 박스, classes.txt: hole, blister, crack, scratch | 336장 600×600(확인). 박스 수(라벨 파일 기준): hole 188, blister 190, crack 225, scratch 226 | 수성 도장 목재 패널 클로즈업 — 완성 가구를 방에서 찍은 영상과 거리·조명 다름. 같은 레코드의 증강 zip 8개는 원본 사본이라 누수 → 제외 |
+| **VSB 원목 판재 결함** (Kodytek et al. 2022, HF `iluvvatar/wood_surface_defects`) | 원목 균열(Crack)·옹이 빠짐(→hole) 박스 탐지 (max) | parquet 5개 각 약 420MB(합계 약 2.2GB, sha256 확인) | CC BY 4.0 (HF 데이터 카드 license 필드, 2026-11-26 확인) | parquet: JPEG 2800×1024 + YOLO 박스(그림으로 좌표 해석 확인) | 20,276장(카드 기준). shard0 4,056장 중 Crack 313장, Knot_missing 95장(확인) | 제재 원목 판재. 옹이·송진은 손상이 아니라 배경으로 둠, knot_with_crack은 박스가 옹이 전체라 애매해 제외 |
 | **VisA** | 비정형 표면 이상(PatchCore) 학습·평가 (B4) | 1,929.8MB tar | CC BY 4.0 (spot-diff README 확인) | 이미지+이상 마스크, `split_csv/1cls.csv` | 12범주. 범주별 학습(정상) 450~905장, 테스트 정상 50~101 + 이상 100장(확인) | 산업 부품(PCB·캡슐·양초 등) — 가구 손상과 동일하지 않음 |
 
 ## 2. 제외한 데이터셋
@@ -23,7 +25,7 @@
 | Open Images V7 | 마스크가 큰 묶음 zip 단위, fiftyone 추가 의존. full 확장 후보로만 기록 |
 | ADE20K | Ultralytics 설정은 의미 분할용, 원본은 수동 다운로드 안내 |
 | COCO 원본 주석 | 같은 이미지에서 LVIS가 가구 카테고리를 더 많이 제공 → LVIS 사용(COCO 가중치는 B0로 사용) |
-| 가구 파손 데이터(Roboflow Universe 등) | API 키·계정 필요 → 무인 자동화 불가. **실제 가구 손상 성능은 미측정** |
+| 가구 파손 데이터(Roboflow Universe 등) | API 키·계정 필요 → 무인 자동화 불가. 대신 인증 없는 목재 결함 데이터 2종 사용. **실제 방 영상 속 가구 손상 성능은 미측정** |
 | CO3D, TAO 등 다중 시점·추적 | 수 TB 또는 하위 데이터별 별도 동의 → 합성 추적 벤치와 ABO 재식별로 대체 |
 
 ## 3. 클래스 확정 방식
@@ -50,7 +52,12 @@
 | 손상 탐지(B4) | 균열: COCO(학습 전, crack 미지원) vs crack-seg 파인튜닝 YOLO-seg / 이상 탐지: 전역 kNN(기준선) vs PatchCore | crack-seg 테스트 mask mAP·IoU·Dice·P/R/F1, VisA 이미지·픽셀 AUROC | PatchCore는 경사하강 학습이 아니라 정상 패치 메모리 구축 |
 | 전후 상태 변화(B4) | 픽셀 차이(기준선) vs 정합 + 특징 차이(물품별 PatchCore 방식) | 합성 쌍의 신규 손상 F1·AUROC·영역 IoU·조명/시점 변화 오탐률 | **합성 결과로 실제 가구 손상 성능을 주장하지 않음** |
 
+| 천으로 가려진 가구 (max) | 가림 없이 학습 vs 합성 천 가림 사본 추가 학습 (같은 yolo11n-seg·같은 epoch) | 원본 테스트 + 가림 테스트의 mask mAP, 가린 물체의 '전체 윤곽' 마스크 IoU·재현율 | 정답은 가리기 전 전체 윤곽(amodal) → AI 2가 천 아래 가구 크기를 잴 때 유리. 합성 천이라 실제 이불 질감과 다름 |
+| 목재 손상 탐지 (max) | 도로·벽 균열 모델(교차 도메인, crack만) vs 목재 결함 학습 YOLO11m(박스, 1024px) | 출처별 테스트 box mAP·P/R/F1, 사진 단위 '손상 있음' 정밀도·재현율 | 얇은 균열이 축소로 사라지지 않게 원목 사진은 1024×1024 조각으로 자름 |
+| 상용 LLM 비교 (max) | 우리 모델 vs Claude Opus 5.5(effort medium) / Haiku 5.5(effort low) | 같은 COCO 공개 사진 100장의 품목별 있음/없음 F1·개수 MAE·지연시간·사진당 비용(usage 토큰×단가) | API 호출은 키가 있을 때만. 키를 서버에 두지 않고 사용자 PC에서 `llm_compare.py`로 실행 가능. 개인 영상은 보내지 않음 |
+
 ### 검토했지만 구현하지 않은 것
 - **EfficientAD**: 학생-교사 네트워크 학습과 ImageNet 보조 데이터(penalty) 준비가 필요해 서버 1회 실행 시간 안에 안정적으로 넣기 어렵다고 판단. PatchCore로 이상 탐지 기준을 세우고, 필요하면 같은 평가 틀(`damage_stage.patchcore_eval`)에 추가할 수 있게 둠.
 - **DINOv2 백본 전체 미세조정**: ABO 학습 상품 수(standard 약 2,800개) 대비 과적합 위험과 비용이 커 백본은 고정하고 투영 헤드만 학습.
-- **YOLO 기반 가구 손상 탐지**: 가구 손상 라벨 공개 데이터를 인증 없이 확보하지 못함 → 균열(crack-seg)로 YOLO 손상 세그멘테이션 학습 경로만 검증.
+- **실제 가구 손상 사진 데이터**: 인증 없이 받을 수 있는 '완성 가구' 손상 라벨 데이터는 찾지 못함 → 목재 패널·원목 판재 결함으로 대신 학습. 실제 방 영상 속 가구 손상 성능은 정답을 만들어야 측정 가능.
+- **천 가림 실사 데이터·amodal 데이터셋(KINS·COCOA 등)**: 가구 품목이 거의 없거나 별도 신청이 필요해 합성 천 가림으로 대신함.

@@ -8,15 +8,20 @@
 # 3) 더 큰 모델 yolo11m-seg 추가 (Ultralytics 공식 COCO mask mAP50-95: s 37.8 → m 41.5)
 # 4) GPU 2장 DDP, COCO 이미지는 묶음(zip 19.3GB)으로 한 번에 받아 다운로드 시간 단축
 # 5) 재식별 백본 DINOv2 ViT-B/14, ABO 상품 최대 1.2만 개, VisA 12범주, 평가 시나리오 증가
+# 6) [목표2] 천으로 가려진 가구: 학습 사진 30%에 합성 천 가림 사본 추가(정답은 가리기 전 전체 윤곽)
+#    + 테스트 사진 전체를 가린 '가림 테스트'로 따로 평가. 가림 학습 효과는 yolo11n 두 개(가림 없음/있음)로 비교
+# 7) [목표3] 목재 표면 손상(구멍·기포·균열·긁힘) 탐지기: 도장 목재(Zenodo) + 원목 판재(VSB 5개 묶음 전부)
+# 8) [목표5] 상용 LLM API(Claude) 비교 100장 — 서버에 API 키가 없으면 '미측정'으로 두고 사용자 PC에서 llm_compare.py로 실행
 #
-# 시간(추정, standard 실측 epoch 시간에서 외삽 — 서버 실측 아님): 세그멘테이션 학습 약 8~10시간 + 데이터 준비·평가 약 1~2시간.
-# 실제 추정치는 smoke 직후·학습 단계에서 env/time_estimate.json과 로그에 다시 계산된다.
-# 디스크: COCO zip 20GB + 추출 이미지·데이터셋 약 15~25GB + VisA 4GB → 여유 80GB 이상 권장
+# 디스크: COCO zip 20GB + 추출 이미지·데이터셋 약 20~30GB + VisA 4GB + 목재 2.3GB → 여유 90GB 이상 권장
 profile: max
-description: 정확도 최대화 — COCO+LVIS 병합 라벨, 전체 데이터, yolo11s/m-seg, GPU 2장
+description: 정확도 최대화 — COCO+LVIS 병합 라벨, 전체 데이터, 천 가림 학습, 목재 손상, LLM 비교, GPU 2장
 
 input_video: data/input_videos/언니방영상.mp4
 input_video_id: unnie_room_01
+
+snapshot:                      # 중간 결과: 4시간마다 outputs/partial/jimssak_partial_<run>_<번호>_<시각>.tar.gz 생성
+  every_hours: 4
 
 gpu:
   require_gpu: true
@@ -35,9 +40,16 @@ lvis:
   min_test_instances: 5
   download_workers: 32
 
-seg_models:                    # batch는 GPU 2장 합계 (DDP)
-  - {name: yolo11s-seg, epochs: 80, batch: 64, imgsz: 640}
-  - {name: yolo11m-seg, epochs: 80, batch: 32, imgsz: 640}
+seg_models:                    # batch는 GPU 2장 합계 (DDP). occlusion: true = 합성 천 가림 데이터로 학습
+  - {name: yolo11n-seg, epochs: 40, batch: 128, imgsz: 640}                    # 가림 학습 비교 기준(가림 없음)
+  - {name: yolo11n-seg, epochs: 40, batch: 128, imgsz: 640, occlusion: true}   # 같은 조건 + 천 가림
+  - {name: yolo11s-seg, epochs: 80, batch: 64, imgsz: 640, occlusion: true}
+  - {name: yolo11m-seg, epochs: 80, batch: 32, imgsz: 640, occlusion: true}    # 최종 후보 (검증 mAP 최고 모델이 자동 선택됨)
+
+occlusion:
+  enabled: true
+  train_fraction: 0.3          # 학습 사진의 30%에 가린 사본 추가 (원본은 그대로 유지)
+  seed: 0
 train_common:
   patience: 20
   optimizer: auto
@@ -86,6 +98,21 @@ damage:
   visa_categories: [candle, capsules, cashew, chewinggum, fryum, macaroni1, macaroni2, pcb1, pcb2, pcb3, pcb4, pipe_fryum]
   patchcore: {backbone: wide_resnet50_2, coreset_ratio: 0.01, imgsz: 256, max_train_images: 300}
   change_bench: {n_val_pairs: 300, n_test_pairs: 600}
+  wood_defect:
+    enabled: true
+    coated: true               # Zenodo 15679291 OriginalDataset 336장 (증강 zip은 누수라 제외)
+    vsb_shards: 5              # VSB 원목 판재 parquet 5개 전부 (약 2.2GB, 20,276장)
+    vsb_negative_keep_prob: 0.05   # 손상 없는 조각 5%를 '손상 아님' 예시로
+    split: [0.7, 0.15, 0.15]
+    model: {name: yolo11m, epochs: 120, batch: 32, imgsz: 1024}   # 얇은 균열을 위해 고해상도
+
+llm_compare:                   # ANTHROPIC_API_KEY가 서버 환경에 있을 때만 호출. 없으면 '미측정'(사용자 PC에서 llm_compare.py)
+  n_images: 100
+  seed: 0
+  price_source: "Anthropic Claude API 모델 문서 기준(2026-11 확인, $/1M 토큰). 실행 전 공식 가격표로 재확인"
+  models:
+    - {id: claude-opus-5-5, effort: medium, fallbacks: true, max_tokens: 8000, price_per_mtok: {input: 4.0, output: 20.0}}
+    - {id: claude-haiku-5-5, effort: low, fallbacks: false, max_tokens: 4000, price_per_mtok: {input: 0.10, output: 0.50}}
 
 video:
   vid_stride: 1

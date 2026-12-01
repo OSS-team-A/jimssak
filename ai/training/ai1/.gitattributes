@@ -1,0 +1,14 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.csv text eol=lf
+*.jpg binary
+*.png binary
+*.mp4 binary
+*.pt binary
+
+# 윈도우 배포 묶음: cmd·PowerShell·메모장용 파일은 CRLF로 꺼낸다
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+deploy/windows_worker/*.txt text eol=crlf
+deploy/windows_worker/*.example text eol=crlf

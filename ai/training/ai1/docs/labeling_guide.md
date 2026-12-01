@@ -67,6 +67,36 @@ python make_review_sheet.py --items runs/B0/<run>/items.csv --out annotations/ma
    `label_check/` 오버레이를 열어 클래스·윤곽·누락을 눈으로 확인한다.
 7. **첫 소량 라벨(예: 방 2~3개, 50~100장)** 은 파이프라인 점검용이다. 짧게 학습(`--epochs 10`)해 끝까지 돌아가는지 확인한 뒤 본 라벨링을 늘린다.
 
+## 3-1. 초안 + 사람 검수 방식 (labelme, 2026-11-30 추가)
+직접 처음부터 그리는 대신, 모델이 만든 윤곽 초안을 사람이 고친다. **초안은 정답이 아니다.**
+사람이 사진을 모두 보고 `reviewed` 표시를 켠 사진만 학습에 쓴다(`to-coco`가 나머지는 뺀다).
+
+1. 초안 만들기 (`data_tools/label_draft.py draft`): 1초에 1장씩 프레임을 뽑는다.
+   우리 분할 모델 + YOLOE(단어 29개)로 상자를 찾고, SAM 2.1이 윤곽을 딴다.
+   침대·소파는 상자 안 점 2개를 더 준다. 결과는 `<폴더>/train/*.json`(labelme 형식),
+   번호 그림 `_review/`, `labels.txt`.
+2. 검토 반영 (`apply`): 번호 그림을 보고 이름 바꾸기·지우기·묶기·상자로 추가를 JSON으로 적어 반영한다.
+   검토자는 `jimssak.checked_by`에 남는다. `reviewed`는 켜지 않는다.
+3. 사람 검수 (labelme 7.x, Python 3.12 이상, 프로젝트 가상환경과 분리):
+   ```powershell
+   py -3.12 -m venv .venv_labelme
+   .venv_labelme\Scripts\python -m pip install labelme
+   .venv_labelme\Scripts\labelme <폴더>\train --flags reviewed --labels <폴더>\labels.txt
+   ```
+   사진마다 ① 빠진 물건 추가 ② 틀린 이름 수정 ③ 크게 어긋난 윤곽 수정을 한 뒤 `reviewed`를 켠다.
+   설명(description)에 초안 출처와 검토 기록이 들어 있다. 같은 물건의 조각은 같은 group_id로 둔다.
+4. 변환: `label_draft.py to-coco --frames-root <폴더> --out <폴더>/coco.json [--extra-as-other]` →
+   `cvat_coco_to_yolo.py --coco <폴더>/coco.json --frames-root <폴더> --out <데이터셋>`.
+   `door`는 max5에서 품목 목록에 들어갔다(목록에는 넣지 않는 구조물). `pc_tower·sink·stove`는 아직 품목 목록에 없다. 지금 품목으로 학습하려면 `--extra-as-other`
+   (학습 제외 = 배경)를 쓰고, max5에서 품목을 늘리면 그대로 쓴다.
+
+라벨 규칙(초안 검토에서 정함, 사람 확인 필요):
+- 침대는 프레임+매트리스를 한 윤곽으로 그린다(정답표 규칙과 같음)
+- 부엌 붙박이장은 위 한 줄·아래 한 줄을 `cabinet` 하나씩으로 묶는다. 흰 붙박이 옷장은 `wardrobe`
+- 키보드·마우스는 품목 목록에 없어 그리지 않는다
+- 천이 덮인 소파는 지금 초안에서 천까지 소파 윤곽에 들어간다. '보이는 윤곽만' 원칙대로라면 천 부분을
+  빼야 한다. 어느 쪽으로 할지 정해야 한다
+
 ## 4. 독립 평가용으로 추가 촬영할 장면
 
 최종 test는 **언니방과 다른 방·다른 실물**이어야 한다. 촬영 규칙(모든 영상 공통):

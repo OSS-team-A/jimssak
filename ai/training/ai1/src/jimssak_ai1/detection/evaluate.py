@@ -127,7 +127,11 @@ def evaluate_model(
     imgsz: int = 640,
     max_images: int | None = None,
     with_masks: bool = True,
+    occluded: dict | None = None,
 ) -> dict:
+    """occluded: {이미지 이름: [{"line": 정답 순번, ...}]} — 합성 천으로 가린 물체.
+    주어지면 가린 물체마다 '같은 클래스 예측(conf≥conf_op) 중 전체 윤곽과 마스크 IoU 최대값'을
+    기록한다."""
     from ultralytics import YOLO
 
     data = load_yaml(data_yaml)
@@ -163,6 +167,8 @@ def evaluate_model(
     per_image = []
     lat = []
     gt_has_masks = True
+    occ_best = []  # 가린 물체별 (클래스, 가린 비율, 최고 마스크 IoU)
+    img_lv = {"TP": 0, "FP": 0, "FN": 0, "TN": 0}  # 이미지 단위 '대상 있음/없음' (conf≥conf_op)
     for n_i, ip in enumerate(imgs):
         img = imread(ip)
         h, w = img.shape[:2]
@@ -268,6 +274,21 @@ def evaluate_model(
             for j, g in enumerate(gts):
                 if j not in used_g:
                     cm[labels_cm.index(g[0]), -1] += 1
+        for o in (occluded or {}).get(ip.name, []):
+            j = o["line"]
+            if j >= len(gts) or gts[j][2] is None:
+                continue
+            gm = rasterize(gts[j][2], w, h)
+            P = [p for p in preds if p[0] == gts[j][0] and p[1] >= conf_op and p[3] is not None]
+            best = 0.0
+            if P:
+                iou = _mask_iou_pairs(
+                    [p[3] for p in P], [gm], np.array([p[2] for p in P]), gts[j][1][None]
+                )
+                best = float(iou.max())
+            occ_best.append((gts[j][0], o.get("covered_fraction"), best))
+        has_g, has_p = bool(gts), any(p[1] >= conf_op for p in preds)
+        img_lv[("T" if has_g == has_p else "F") + ("P" if has_p else "N")] += 1
         per_image.append({"image": ip.name, "fp": img_fp, "fn": img_fn, "n_gt": len(gts)})
         if (n_i + 1) % 200 == 0:
             log(f"    [{label}] {n_i + 1}/{len(imgs)}")
@@ -394,7 +415,40 @@ def evaluate_model(
         "latency_ms_mean": round(1000 * float(np.mean(lat[1:] or lat)), 2) if lat else None,
         "fps": round(1.0 / float(np.mean(lat[1:] or lat)), 2) if lat else None,
         "ultralytics_version": ultralytics.__version__,
+        "image_level": {
+            **img_lv,
+            "precision": round(img_lv["TP"] / (img_lv["TP"] + img_lv["FP"]), 4)
+            if img_lv["TP"] + img_lv["FP"]
+            else None,
+            "recall": round(img_lv["TP"] / (img_lv["TP"] + img_lv["FN"]), 4)
+            if img_lv["TP"] + img_lv["FN"]
+            else None,
+            "rule": "이미지에 정답 물체가 하나라도 있는가 vs 예측(conf≥%.2f)이 하나라도 있는가"
+            % conf_op,
+        },
     }
+    if occluded is not None:
+        ious = np.array([b for _, _, b in occ_best])
+        summary["occluded_objects"] = {
+            "n": len(occ_best),
+            "recall_mask_iou50": round(float((ious >= 0.5).mean()), 4) if len(ious) else None,
+            "mean_best_mask_iou_vs_full_outline": round(float(ious.mean()), 4)
+            if len(ious)
+            else None,
+            "rule": (
+                "가린 물체마다 같은 클래스 예측(conf≥%.2f) 중 '가리기 전 전체 윤곽'과의 마스크 "
+                "IoU 최대값"
+            )
+            % conf_op,
+        }
+        write_csv(
+            out_dir / "occluded_objects.csv",
+            [
+                {"class": c, "covered_fraction": f, "best_mask_iou": round(b, 4)}
+                for c, f, b in occ_best
+            ],
+            ["class", "covered_fraction", "best_mask_iou"],
+        )
     write_json(out_dir / "summary.json", summary)
     return summary
 

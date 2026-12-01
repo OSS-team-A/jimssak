@@ -6,6 +6,7 @@
   Ultralytics가 SGD/AdamW 선택.
 - LR 스케줄: cos_lr. Early stopping: patience. Augmentation: Ultralytics 기본(mosaic, HSV, flip,
   scale 등).
+- trainer: 학습기 클래스 교체(예: 라벨 누락 보정 FedSegTrainer). 없으면 Ultralytics 기본.
 - 재개: 같은 이름의 실행에 last.pt가 있고 끝나지 않았으면 resume=True로 이어서 학습.
 - OOM: 'out of memory' 오류면 batch를 절반으로 줄여 새 이름으로 처음부터 다시(재시도 횟수 제한).
   실패를 성공으로 바꾸지 않는다.
@@ -43,6 +44,7 @@ def train_yolo(
     imgsz: int,
     device: str,
     common: dict,
+    trainer=None,
 ) -> dict:
     from ultralytics import YOLO
 
@@ -60,7 +62,7 @@ def train_yolo(
             if last.is_file():
                 log(f"  [{cur_name}] last.pt에서 재개")
                 model = YOLO(str(last))
-                model.train(resume=True, device=device)
+                model.train(resume=True, device=device, **({"trainer": trainer} if trainer else {}))
             else:
                 log(
                     f"  [{cur_name}] 학습 시작: {weights} epochs={epochs} batch={cur_batch} "
@@ -86,6 +88,7 @@ def train_yolo(
                     plots=True,
                     val=True,
                     verbose=True,
+                    **({"trainer": trainer} if trainer else {}),
                 )
             secs = time.time() - t0
             rows = _results_rows(run_dir)

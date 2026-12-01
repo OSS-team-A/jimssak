@@ -18,13 +18,20 @@ class Taxonomy:
     def codes(self) -> list[str]:
         return [c["code"] for c in self.categories]
 
+    @property
+    def non_item_codes(self) -> set[str]:
+        """이사 목록에 넣지 않는 품목(구조물 등, taxonomy의 item: false)."""
+        return {c["code"] for c in self.categories if c.get("item") is False}
+
     def ko(self, code: str) -> str:
         for c in self.categories:
             if c["code"] == code:
                 return c.get("ko") or code
         return code
 
-    def model_class_to_code(self, model_names: dict[int, str]) -> tuple[dict[int, str], str]:
+    def model_class_to_code(
+        self, model_names: dict[int, str]
+    ) -> tuple[dict[int, str], str]:
         """모델 클래스 id → 품목 코드.
 
         - 모델 클래스명이 taxonomy code와 같으면(파인튜닝 모델) 그대로 매핑: mode='code'

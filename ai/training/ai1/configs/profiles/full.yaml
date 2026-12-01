@@ -1,4 +1,4 @@
-# full: 확장 실험 (데이터·학습량 증가, 모델 크기 n/s/m 비교). GPU 1장 기준 추정 20시간 이상(미측정)
+# full: 확장 실험 (데이터·학습량 증가, 모델 크기 n/s/m 비교).
 profile: full
 description: 확장 실험 — 세그멘테이션 n/s/m, 더 많은 LVIS 이미지, VisA 12개 범주
 
