@@ -18,6 +18,9 @@ export type ReviewDraft = {
   pendingProposal: { id: string; summary: string[]; step: number } | null;
   choices: string[];
   conditionAnswers?: { side: 'origin' | 'destination'; field: 'elevator' | 'ladder'; value: string }[];
+  pdfDownloaded?: boolean;
+  offerRequested?: boolean;
+  selectedOfferId?: string | null;
 };
 
 function activeMove(): MoveSession | null {
