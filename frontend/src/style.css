@@ -150,7 +150,8 @@ button { font: inherit; }
 .capture-page p { color: #687286; font-size: 14px; line-height: 1.5; }
 /* SC-03 and SC-04: final 11/24 capture flow */
 .capture-page { position: relative; padding: 0; display: flex; flex-direction: column; gap: 0; background: #fff; }
-.capture-prep { padding: max(12px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom)); min-height: 100dvh; display: flex; flex-direction: column; }
+.capture-prep { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.capture-prep-content { min-height: 0; flex: 1; overflow-y: auto; padding: max(12px, env(safe-area-inset-top)) 24px 24px; }
 .capture-prep .brand-header { margin-bottom: 30px; }
 .capture-eyebrow { color: #00a58d; font-size: 13px; font-weight: 700; }
 .capture-prep h1 { margin: 20px 0 0; font-size: 25px; line-height: 1.4; letter-spacing: -.04em; }
@@ -163,7 +164,7 @@ button { font: inherit; }
 .capture-tip:last-child .capture-tip-icon { background: transparent; }
 .capture-tip strong { font-size: 16px; line-height: 24px; }
 .capture-tip p { margin-top: 4px; color: #4e5968; font-size: 14px; line-height: 21px; }
-.capture-prep-actions { margin-top: auto; display: grid; gap: 10px; }
+.capture-prep-actions { flex: none; display: grid; gap: 10px; padding: 12px 24px max(32px, env(safe-area-inset-bottom)); background: #fff; }
 .capture-prep-actions .button { width: 100%; }
 .capture-permission-backdrop { position: absolute; inset: 0; z-index: 5; background: #0007; display: flex; align-items: end; padding: 16px 16px max(38px, env(safe-area-inset-bottom)); }
 .capture-permission { width: 100%; padding: 34px 24px 20px; background: #fff; border-radius: 28px; }
@@ -191,7 +192,7 @@ button { font: inherit; }
 .capture-review-content h1 { font-size: 24px; line-height: 39px; letter-spacing: 0; }
 .capture-review-content > p { color: #8b95a1; font-size: 13px; line-height: 20px; }
 .capture-review-content video, .capture-review-placeholder { display: block; width: 100%; height: min(48.6dvh, 410px); border-radius: 22px; background: #d9d9d9; object-fit: cover; }
-.capture-review-note { padding: 16px; border-radius: 16px; background: #f5f7f9; color: #6b788c; font-size: 13px; line-height: 18px; }
+.capture-review-note { margin-bottom: 16px; padding: 16px; border-radius: 16px; background: #f5f7f9; color: #6b788c; font-size: 13px; line-height: 18px; }
 .capture-review-content .capture-review-error { color: #e83850; }
 .capture-review-actions { display: grid; gap: 10px; margin-top: auto; }
 .capture-status { min-height: 100dvh; padding: max(12px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
@@ -263,7 +264,7 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .time-tip-button img { display: block; width: 22.2px; height: 22.2px; }
 .time-tip-content { position: fixed; z-index: 12; width: min(306px, calc(100vw - 48px)); padding: 14px 16px; border-radius: 16px 16px 0 16px; background: #d2f5ee; color: #333d4b; font-size: 13px; line-height: 1.55; }
 .time-tip-content::after { content: ''; position: absolute; right: 0; bottom: -9px; width: 16px; height: 9px; background: #d2f5ee; clip-path: polygon(0 0, 100% 0, 100% 100%); }
-.move-sheet-actions { flex: none; padding: 0 24px max(55px, env(safe-area-inset-bottom)); background: #fff; }
+.move-sheet-actions { flex: none; padding: 0 24px max(16px, env(safe-area-inset-bottom)); background: #fff; }
 .move-sheet-actions .button { width: 100%; min-height: 52px; border-radius: 16px; background: #20c5a1; color: #102f27; }
 .move-sheet-actions .button:disabled { background: #d8dee2; color: #fff; opacity: 1; }
 .calendar-head { display: flex; justify-content: space-between; align-items: center; height: 29px; margin-bottom: 6px; }
@@ -357,6 +358,10 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .review-chat-footer > p { display: none; }
 .review-chat-input { height: 54px; display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-radius: 28px; background: #f4f5f7; }
 .review-chat-input input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: #333d4b; font: inherit; font-size: 14px; }
+/* iOS Safari zooms the viewport when a focused form field uses text below 16px. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="file"]), textarea, select { font-size: 16px !important; }
+}
 .review-chat-input input::placeholder { color: #8b95a1; }
 .review-chat-input > span { min-width: 0; flex: 1; color: #8b95a1; font-size: 14px; }
 .review-chat-input button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
