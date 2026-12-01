@@ -255,7 +255,10 @@ export function ChatPage() {
         ?? (animatedReplyKey && [...scroll.querySelectorAll<HTMLElement>('[data-reply-key]')].find(node => node.dataset.replyKey === animatedReplyKey))
         ?? scroll.querySelector<HTMLElement>(`[data-chat-step="${step}"]`);
       if (!target) return;
-      const top = target.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop - 8;
+      // 등장 애니메이션(translateY)이 진행 중이면 그만큼 아래에 측정되므로, 끝난 뒤의 위치로 보정한다.
+      const transform = getComputedStyle(target).transform;
+      const offset = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m42 : 0;
+      const top = target.getBoundingClientRect().top - offset - scroll.getBoundingClientRect().top + scroll.scrollTop - 8;
       scroll.scrollTo({ top, behavior: hasScrolledRef.current ? 'smooth' : 'instant' });
       hasScrolledRef.current = true;
     });
