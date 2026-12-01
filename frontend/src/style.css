@@ -21,6 +21,7 @@ li { padding: 18px; background: #f5f7f2; border-radius: 10px; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 button { font: inherit; }
+input, textarea, select { font-family: inherit; }
 .app-page { min-height: 100vh; min-height: 100dvh; width: 100%; max-width: 430px; margin: auto; background: var(--color-surface); padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); }
 .home-page { display: flex; flex-direction: column; }
 .home-header { min-height: 70px; display: flex; align-items: center; font-size: 22px; color: var(--color-primary-dark); }
