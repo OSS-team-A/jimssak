@@ -20,3 +20,17 @@
 ## 남은 계약
 
 백엔드가 공식 PDF를 제공하려면 검증된 계약서 초안 버전에 대한 PDF 엔드포인트와 파일명·Content-Type을 정의해야 한다. 현재 PDF는 서버 초안 JSON을 프런트엔드에서 렌더링한다. 고객 성명·연락처나 업체 세부 운임이 없는 경우 `missing_fields`에 남는다.
+
+## 최종 업체 확정 (#142, 가정한 API)
+
+계약서 초안은 업체를 바꿔 여러 번 받을 수 있다. 이사 기록에서 기준이 될 최종 업체는 하나로 고정한다. 아래 두 API는 **아직 서버에 없다**. 프런트엔드는 이 계약으로 먼저 구현했다. 지금 서버에서는 목록 조회가 405, 확정이 404로 실패하므로, 화면은 실패를 안내하고 확정됐다고 표시하지 않는다.
+
+| 요청 | 용도 | 응답 |
+| --- | --- | --- |
+| `GET /api/v1/moves/{move_id}/contract-drafts` | 받은 초안과 최종 초안 복원 (채팅·이사 기록) | `{ drafts: [{ draft_id, version, status, offer_id, vendor_name, total, created_at }], final_draft_id: string \| null }`. 초안마다 최신 버전 하나 |
+| `POST /api/v1/moves/{move_id}/contract-drafts/{draft_id}/finalize` | 최종 업체 확정 | 확정한 `ContractDraft` (`status: "signed"`) |
+
+- 같은 초안을 다시 확정하면 같은 결과를 돌려준다. 다른 초안이 이미 확정돼 있으면 409를 준다.
+- 확정한 뒤에는 `POST /contract-drafts`로 다른 제안의 초안을 만들 때 409를 준다.
+- 401/403/404 규칙은 기존 이사 API와 같다.
+- 프런트 연결 위치: `frontend/src/api/offers.ts`(요청), `frontend/src/features/contractDrafts.ts`(응답 변환).
