@@ -46,7 +46,9 @@ function pdfUnavailableReason(ready: boolean, demo: boolean, inventory: Inventor
 }
 
 const hasSizeInMessage = (message: string) => /\d+(?:\.\d+)?\s*(?:mm|cm|인치|inch)|\d+(?:\.\d+)?\s*[x×*]\s*\d+|(?:가로|세로|깊이|높이)\s*\d+/i.test(message);
-const isAddOnlyProposal = (reply: ChatReply) => Boolean(reply.proposal_id && reply.summary.length)
+const APPLY_PROPOSAL_TEXT = '이대로 반영해주세요.';
+const CANCEL_PROPOSAL_TEXT = '반영하지 않을래요.';
+const isAddOnlyProposal =(reply: ChatReply) => Boolean(reply.proposal_id && reply.summary.length)
   && reply.summary.every(line => /^.+\s\d+개 추가(?:\s*·.*)?$/.test(line));
 
 function InventoryPhoto({ path, label, guestToken }: { path: string | null; label: string; guestToken: string }) {
@@ -302,7 +304,10 @@ export function ChatPage() {
         ?? (animatedReplyKey && [...scroll.querySelectorAll<HTMLElement>('[data-reply-key]')].find(node => node.dataset.replyKey === animatedReplyKey))
         ?? scroll.querySelector<HTMLElement>(`[data-chat-step="${step}"]`);
       if (!target) return;
-      const top = target.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop - 8;
+      // 등장 애니메이션(translateY)이 진행 중이면 그만큼 아래에 측정되므로, 끝난 뒤의 위치로 보정한다.
+      const transform = getComputedStyle(target).transform;
+      const offset = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m42 : 0;
+      const top = target.getBoundingClientRect().top - offset - scroll.getBoundingClientRect().top + scroll.scrollTop - 8;
       scroll.scrollTo({ top, behavior: hasScrolledRef.current ? 'smooth' : 'instant' });
       hasScrolledRef.current = true;
     });
@@ -315,6 +320,9 @@ export function ChatPage() {
       answers: current.step >= 1 && current.step <= 3
         ? [...current.answers, { step: current.step, text: questions[current.step - 1].skip }]
         : current.answers,
+      chatMessages: current.step >= 1 && current.step <= 3
+        ? [...current.chatMessages, { step: current.step, role: 'user', content: questions[current.step - 1].skip }]
+        : current.chatMessages,
       choices: [],
       pendingProposal: null,
       step: Math.min(current.step + 1, 4),
@@ -357,7 +365,7 @@ export function ChatPage() {
       if (advance && !proposalId && step <= 3 && (step > 0 || savedInventory)) setDelayedStep(step + 1);
       updateDraft(current => ({
         ...current,
-        chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: text }, { step: current.step, role: 'assistant', content: assistantMessage, ...(savedInventory ? { inventory: savedInventory } : {}) }],
+        chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: text }, { step: current.step, role: 'assistant', content: assistantMessage, ...(savedInventory ? { inventory: savedInventory } : {}), ...(proposalId ? { proposal: reply.summary } : {}), ...(!advance && !proposalId && !savedInventory ? { followUp: true } : {}) }],
         pendingProposal: proposalId ? { id: proposalId, summary: reply.summary, step: current.step } : null,
         choices,
         answers: advance && current.step >= 1 && current.step <= 3 ? [...current.answers, { step: current.step, text }] : current.answers,
@@ -377,15 +385,16 @@ export function ChatPage() {
   async function applyProposal() {
     if (!move || !draft?.pendingProposal || sending) return;
     setSending(true);
+    setPendingText(APPLY_PROPOSAL_TEXT);
     setChatError('');
     try {
       const applied = await applyMoveChat(move.move_id, move.guest_token, draft.pendingProposal.id);
-      setAnimatedReplyKey(`${draft.step}-${draft.chatMessages.filter(entry => entry.step === draft.step).length}`);
+      setAnimatedReplyKey(`${draft.step}-${draft.chatMessages.filter(entry => entry.step === draft.step).length + 1}`);
       if (applied.advance && step >= 1 && step <= 3) setDelayedStep(step + 1);
       setChatInventory(applied.inventory);
       updateDraft(current => ({
         ...current,
-        chatMessages: [...current.chatMessages, { step: current.step, role: 'assistant', content: applied.message }],
+        chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: APPLY_PROPOSAL_TEXT }, { step: current.step, role: 'assistant', content: applied.message }],
         pendingProposal: null,
         choices: applied.choices,
         answers: applied.advance && current.step <= 3 ? [...current.answers, { step: current.step, text: current.chatMessages.filter(entry => entry.step === current.step && entry.role === 'user').at(-1)?.content ?? '' }] : current.answers,
@@ -398,12 +407,28 @@ export function ChatPage() {
         void refreshInventory();
       }
       setChatError(cause instanceof ApiError ? cause.status === 409 ? '목록이 바뀌어 이 제안을 적용할 수 없어요. 내용을 다시 보내주세요.' : cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : cause.message : '변경 내용을 반영하지 못했어요. 다시 시도해주세요.');
-    } finally { setSending(false); }
+    } finally { setPendingText(''); setSending(false); }
   }
 
   function cancelProposal() {
-    updateDraft(current => ({ ...current, pendingProposal: null, choices: [] }));
+    const advance = step >= 1 && step <= 3;
+    if (advance) setDelayedStep(step + 1);
+    updateDraft(current => ({
+      ...current,
+      chatMessages: [...current.chatMessages, { step: current.step, role: 'user', content: CANCEL_PROPOSAL_TEXT }],
+      pendingProposal: null,
+      choices: [],
+      step: advance ? current.step + 1 : current.step,
+    }));
     if (step === 5) void confirmList();
+  }
+
+  // 짐싹이 되묻는 중이면 단계 건너뛰기 대신 답변 후보(choices)나 입력창으로 답하게 한다.
+  function awaitingAnswer(questionStep: number) {
+    if (!draft || draft.step !== questionStep) return false;
+    const last = draft.chatMessages.filter(entry => entry.step === questionStep).at(-1);
+    if (last?.role !== 'assistant') return false;
+    return draft.choices.length > 0 || !!last.followUp;
   }
 
   function chatExchange(questionStep: number) {
@@ -418,12 +443,20 @@ export function ChatPage() {
           <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
           <p className="review-chat-intro">{entry.content}</p>
           {entry.inventory && <InventorySummaryCard inventory={entry.inventory} onOpen={() => navigateReview(routes.inventory)} />}
-          {index === lastAssistantIndex && draft.pendingProposal?.step === questionStep && <div className="review-chat-proposal">
-            <strong>변경 내용을 확인해주세요</strong>
-            <ul>{draft.pendingProposal.summary.map((item, summaryIndex) => <li key={summaryIndex}>{item}</li>)}</ul>
-            <Button disabled={sending} onClick={() => void applyProposal()}>{sending ? '반영 중...' : '이대로 반영하기'}</Button>
-            <button className="review-text-button" type="button" disabled={sending} onClick={cancelProposal}>취소하기</button>
-          </div>}
+          {(() => {
+            const active = index === lastAssistantIndex && draft.pendingProposal?.step === questionStep;
+            const summary = entry.proposal ?? (active ? draft.pendingProposal?.summary : undefined);
+            return <>
+              {summary && summary.length > 0 && <div className="review-example review-chat-proposal">
+                <strong>변경사항</strong>
+                {summary.map((item, summaryIndex) => <p key={summaryIndex}>{item}</p>)}
+              </div>}
+              {active && !sending && <div className="review-chat-proposal-actions">
+                <Button onClick={() => void applyProposal()}>이대로 반영하기</Button>
+                <Button variant="secondary" onClick={cancelProposal}>취소하기</Button>
+              </div>}
+            </>;
+          })()}
           {index === lastAssistantIndex && draft.step === questionStep && !draft.pendingProposal && draft.choices.length > 0 && <div className="review-chat-choices">
             {draft.choices.map(choice => <button type="button" key={choice} disabled={sending} onClick={() => void sendChat(choice)}>{choice}</button>)}
           </div>}
@@ -460,7 +493,7 @@ export function ChatPage() {
         <p className="review-chat-intro">{analysis?.demo ? '서버의 예시 이삿짐을 정리했어요.' : '영상에서 찾은 이삿짐을 정리했어요.'}<br />목록 탭을 눌러 맞는지 확인해주세요.</p>
         <InventorySummaryCard inventory={inventory} onOpen={() => navigateReview(routes.inventory)} />
         {chatExchange(0)}
-        {step === 0 && <Button disabled={sending || !!draft.pendingProposal} onClick={() => void next()}>확인했어요</Button>}
+        {step === 0 && !sending && <Button disabled={!!draft.pendingProposal} onClick={() => void next()}>확인했어요</Button>}
       </section>
       {step > 0 && !draft.chatMessages.some(entry => entry.step === 0 && entry.inventory) && <div className="review-user-bubble">목록을 확인했어요</div>}
       {questions.slice(0, Math.min(step, 3)).map((question, index) => {
@@ -474,7 +507,7 @@ export function ChatPage() {
           <div className="review-example"><strong>예를 들어 이렇게 알려주세요</strong><p>{question.example}</p></div>
           {chatExchange(questionStep)}
           {completed && !draft.chatMessages.some(entry => entry.step === questionStep && entry.role === 'user') && <div className="review-user-bubble">{answer}</div>}
-          {!completed && !draft.pendingProposal && <Button disabled={sending} onClick={() => void next()}>{question.skip}</Button>}
+          {!completed && !draft.pendingProposal && !sending && !awaitingAnswer(questionStep) && <Button onClick={() => void next()}>{question.skip}</Button>}
         </section>;
       })}
       {step === 4 && <section className={`review-chat-turn${delayedStep === 4 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="4">
@@ -485,24 +518,33 @@ export function ChatPage() {
             {answer.field === 'elevator' ? answer.value === 'available' ? '엘리베이터가 있어요.' : answer.value === 'unavailable' ? '엘리베이터가 없어요.' : '아직 모르겠어요.' : answer.value === 'use' ? '사다리차를 사용할게요.' : '사다리차를 사용하지 않을게요.'}
           </div>
         </div>)}
-        {condition ? <>
-          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
-          <h1>{condition.side === 'origin' ? '출발지' : '도착지'}에 {condition.field === 'elevator' ? '엘리베이터가 있나요?' : '사다리차를 이용할까요?'}</h1>
-          <p className="review-chat-intro">{condition.field === 'elevator' ? '건물 정보를 확인하지 못했어요. 실제 승강기 유무를 알려주세요.' : '이사할 때 사다리차를 이용할지 알려주세요.'}</p>
-          <div className="review-chat-choices">
-            {(condition.field === 'elevator'
-              ? [['available', '엘리베이터 있어요'], ['unavailable', '엘리베이터 없어요'], ['unknown', '아직 모르겠어요']]
-              : [['use', '사다리차 사용할게요'], ['not_use', '사다리차 사용 안 할게요']]
-            ).map(([value, label]) => <button type="button" key={value} disabled={conditionBusy} onClick={() => void answerCondition(value)}>{label}</button>)}
-          </div>
-        </> : <>
-          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
-          <h1>이 내용으로 견적을 비교할까요?</h1>
-          <p className="review-chat-intro">확인한 이삿짐과 이사 조건을 바탕으로 이사 유형별 예상 비용을 비교해요. 실제 견적은 업체와 상담할 때 확인해주세요.</p>
-          <Button disabled={sending || !!draft.pendingProposal || !moveSnapshot || !!conditionError} onClick={() => { void confirmList().then(saved => { if (saved) updateDraft(current => ({ ...current, step: 5 })); }); }}>예상 비용 비교하기</Button>
-        </>}
-        {conditionError && <p className="review-local-note" role="alert">{conditionError} <button type="button" onClick={() => { if (move) void getMove(move.move_id, move.guest_token).then(setMoveSnapshot).then(() => setConditionError('')).catch(() => setConditionError('이사 조건을 불러오지 못했어요. 다시 시도해주세요.')); }}>다시 시도하기</button></p>}
-        {chatExchange(4)}
+        {(() => {
+          // 채팅을 주고받은 뒤에는 위의 질문에서 버튼을 빼고, 대화 아래에서 같은 질문을 다시 묻는다.
+          const step4Messages = draft.chatMessages.filter(entry => entry.step === 4);
+          const reask = step4Messages.at(-1)?.role === 'assistant' && !draft.pendingProposal && !sending && !awaitingAnswer(4);
+          const prompt = (actions: boolean) => condition ? <>
+            <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+            <h1>{condition.side === 'origin' ? '출발지' : '도착지'}에 {condition.field === 'elevator' ? '엘리베이터가 있나요?' : '사다리차를 이용할까요?'}</h1>
+            <p className="review-chat-intro">{condition.field === 'elevator' ? '건물 정보를 확인하지 못했어요. 실제 승강기 유무를 알려주세요.' : '이사할 때 사다리차를 이용할지 알려주세요.'}</p>
+            {actions && <div className="review-chat-choices">
+              {(condition.field === 'elevator'
+                ? [['available', '엘리베이터 있어요'], ['unavailable', '엘리베이터 없어요'], ['unknown', '아직 모르겠어요']]
+                : [['use', '사다리차 사용할게요'], ['not_use', '사다리차 사용 안 할게요']]
+              ).map(([value, label]) => <button type="button" key={value} disabled={conditionBusy} onClick={() => void answerCondition(value)}>{label}</button>)}
+            </div>}
+          </> : <>
+            <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+            <h1>이 내용으로 견적을 비교할까요?</h1>
+            <p className="review-chat-intro">확인한 이삿짐과 이사 조건을 바탕으로 이사 유형별 예상 비용을 비교해요. 실제 견적은 업체와 상담할 때 확인해주세요.</p>
+            {actions && <Button disabled={sending || !!draft.pendingProposal || !moveSnapshot || !!conditionError} onClick={() => { void confirmList().then(saved => { if (saved) updateDraft(current => ({ ...current, step: 5 })); }); }}>예상 비용 비교하기</Button>}
+          </>;
+          return <>
+            {prompt(step4Messages.length === 0)}
+            {conditionError && <p className="review-local-note" role="alert">{conditionError} <button type="button" onClick={() => { if (move) void getMove(move.move_id, move.guest_token).then(setMoveSnapshot).then(() => setConditionError('')).catch(() => setConditionError('이사 조건을 불러오지 못했어요. 다시 시도해주세요.')); }}>다시 시도하기</button></p>}
+            {chatExchange(4)}
+            {reask && <div className="review-chat-reask">{prompt(true)}</div>}
+          </>;
+        })()}
       </section>}
       {step >= 5 && <section className="review-chat-turn review-estimate-turn" data-chat-step="5">
         <EstimateConversation total={total} selected={draft.selectedMoveType} pdfEnabled={canDownload} onSelect={type => updateDraft(current => ({ ...current, selectedMoveType: type }))} onPdf={onPdf} />
@@ -528,10 +570,12 @@ export function ChatPage() {
           {offerRequest.offers.map((offer: VendorOffer) => <button type="button" key={offer.offer_id} disabled={offer.status !== 'submitted' || offer.stale} className={`review-offer-option${draft.selectedOfferId === offer.offer_id ? ' selected' : ''}`} aria-pressed={draft.selectedOfferId === offer.offer_id} onClick={() => updateDraft(current => ({ ...current, selectedOfferId: offer.offer_id }))}>
             <span><strong>{offer.vendor.name}</strong><b>{offer.amount.toLocaleString('ko-KR')}원</b></span>
             <small>{offer.demo ? '시연용 제안 · ' : ''}{offer.status === 'withdrawn' ? '철회된 제안' : offer.status === 'expired' ? '유효 기한 종료' : offer.stale ? '목록 변경으로 재요청 필요' : offer.amount_type === 'estimate' ? '제안 금액 · 최종 금액 확정 전' : '확정 제안 금액'}</small>
-            <span>이사 유형　{offer.move_type === 'general' ? '일반 이사' : offer.move_type === 'semi_pack' ? '반포장 이사' : '포장 이사'}</span>
-            <span>포함 작업　{offer.included_work.join(' · ') || '확인 필요'}</span>
-            <span>직접 할 일　{offer.customer_work.join(' · ') || '확인 필요'}</span>
-            <span>추가 확인　{offer.extra_checks.join(' · ') || '없음'}</span>
+            <span className="review-offer-details">
+              <strong>이사 유형</strong><span>{offer.move_type === 'general' ? '일반 이사' : offer.move_type === 'semi_pack' ? '반포장 이사' : '포장 이사'}</span>
+              <strong>포함 작업</strong><span>{offer.included_work.join(' · ') || '확인 필요'}</span>
+              <strong>직접 할 일</strong><span>{offer.customer_work.join(' · ') || '확인 필요'}</span>
+              <strong>추가 확인</strong><span>{offer.extra_checks.join(' · ') || '없음'}</span>
+            </span>
           </button>)}
           <p>추후 분쟁에 대비할 수 있도록, 업체와 합의할 내용을 계약서 초안으로 정리해 보세요.</p>
         </div>
