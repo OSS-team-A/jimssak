@@ -83,14 +83,41 @@ def missing_fields(content: dict) -> list[str]:
     return missing
 
 
+def with_ro(name: str) -> str:
+    """Attach 로/으로 to a vendor name: 으로 after a final consonant other than ㄹ."""
+    code = ord(name[-1]) - 0xAC00 if name else -1
+    final = code % 28 if 0 <= code <= 11171 else 0
+    return f"{name}{'로' if final in (0, 8) else '으로'}"
+
+
+class AlreadyFinal(Exception):
+    """The move's vendor is already chosen; its drafts can no longer change."""
+
+    def __init__(self, vendor_name: str | None):
+        super().__init__(f"이미 {with_ro(vendor_name or '다른 업체')} 확정했어요.")
+
+
 class ContractStore:
     def __init__(self, db: Database):
         self.db = db
         # Replaceable so tests can move time forward.
         self.clock = time.time
 
+    @staticmethod
+    def _lock_open_move(db, move_id: str) -> None:
+        """Lock the move so finalizing and new drafts cannot interleave; refuse if final."""
+        db.execute("SELECT 1 FROM moves WHERE id = %s FOR UPDATE", (move_id,))
+        final = db.execute(
+            "SELECT d.content -> 'vendor' ->> 'name' AS vendor FROM move_final_drafts f "
+            "JOIN contract_drafts d ON d.draft_id = f.draft_id WHERE f.move_id = %s "
+            "ORDER BY d.version DESC LIMIT 1", (move_id,),
+        ).fetchone()
+        if final is not None:
+            raise AlreadyFinal(final["vendor"])
+
     def create(self, move_id: str, content: dict) -> dict:
         with self.db.connect() as db:
+            self._lock_open_move(db, move_id)
             return db.execute(
                 "INSERT INTO contract_drafts(draft_id, version, move_id, offer_id, "
                 "offer_version, content, created_at) VALUES (%s, 1, %s, %s, %s, %s, %s) "
@@ -111,6 +138,7 @@ class ContractStore:
     def revise(self, move_id: str, draft_id: str, changes: dict) -> dict | None:
         """A new version with the customer details or special terms changed."""
         with self.db.connect() as db:
+            self._lock_open_move(db, move_id)
             latest = db.execute(
                 "SELECT * FROM contract_drafts WHERE move_id = %s AND draft_id = %s "
                 "ORDER BY version DESC LIMIT 1 FOR UPDATE", (move_id, draft_id),
@@ -133,4 +161,51 @@ class ContractStore:
                 (draft_id, latest["version"] + 1, move_id, latest["offer_id"],
                  latest["offer_version"], Jsonb(content), latest["status"],
                  int(self.clock())),
+            ).fetchone()
+
+    def latest_drafts(self, move_id: str) -> tuple[list[dict], str | None]:
+        """The latest version of each draft, newest first, and the chosen draft if any."""
+        with self.db.connect() as db:
+            rows = db.execute(
+                "SELECT DISTINCT ON (draft_id) * FROM contract_drafts WHERE move_id = %s "
+                "ORDER BY draft_id, version DESC", (move_id,),
+            ).fetchall()
+            final = db.execute("SELECT draft_id FROM move_final_drafts WHERE move_id = %s",
+                               (move_id,)).fetchone()
+        rows.sort(key=lambda row: row["created_at"], reverse=True)
+        return rows, final["draft_id"] if final else None
+
+    def finalize(self, move_id: str, draft_id: str) -> dict | None:
+        """Choose the draft of the vendor the user moved with, as a new 'signed' version.
+
+        Choosing the same draft again returns it unchanged; a different one raises
+        AlreadyFinal. None if the move has no such draft.
+        """
+        with self.db.connect() as db:
+            db.execute("SELECT 1 FROM moves WHERE id = %s FOR UPDATE", (move_id,))
+            latest = db.execute(
+                "SELECT * FROM contract_drafts WHERE move_id = %s AND draft_id = %s "
+                "ORDER BY version DESC LIMIT 1", (move_id, draft_id),
+            ).fetchone()
+            if latest is None:
+                return None
+            final = db.execute("SELECT draft_id FROM move_final_drafts WHERE move_id = %s",
+                               (move_id,)).fetchone()
+            if final is not None:
+                if final["draft_id"] == draft_id:
+                    return latest
+                chosen = db.execute(
+                    "SELECT content -> 'vendor' ->> 'name' AS vendor FROM contract_drafts "
+                    "WHERE draft_id = %s ORDER BY version DESC LIMIT 1", (final["draft_id"],),
+                ).fetchone()
+                raise AlreadyFinal(chosen["vendor"] if chosen else None)
+            now = int(self.clock())
+            db.execute("INSERT INTO move_final_drafts(move_id, draft_id, finalized_at) "
+                       "VALUES (%s, %s, %s)", (move_id, draft_id, now))
+            return db.execute(
+                "INSERT INTO contract_drafts(draft_id, version, move_id, offer_id, "
+                "offer_version, content, status, created_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, 'signed', %s) RETURNING *",
+                (draft_id, latest["version"] + 1, move_id, latest["offer_id"],
+                 latest["offer_version"], Jsonb(latest["content"]), now),
             ).fetchone()
