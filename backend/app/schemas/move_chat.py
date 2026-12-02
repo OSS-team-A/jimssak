@@ -2,7 +2,7 @@ from datetime import date, time
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from .inventory import Inventory, ItemCreate, ItemPatch
 from .moves import (
@@ -79,16 +79,42 @@ class ChatChanges(BaseModel):
     review: ReviewDetails | None = None
 
 
+MAX_CHOICES = 4
+CHOICE_LENGTH = 40
+
+
 class ChatInterpretation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     message: ChatText
     changes: ChatChanges | None = None
     follow_up: ChatText | None = None
-    choices: list[Annotated[str, StringConstraints(min_length=1, max_length=40)]] = Field(
-        default_factory=list, max_length=3
+    choices: list[Annotated[str, StringConstraints(min_length=1, max_length=CHOICE_LENGTH)]] = (
+        Field(
+            default_factory=list, max_length=MAX_CHOICES,
+            description="되묻는 질문에 사용자가 그대로 눌러 보낼 짧은 답 2~4개. "
+                        "되묻지 않으면 빈 목록",
+        )
     )
     advance: bool = False
+
+    @field_validator("choices", mode="before")
+    @classmethod
+    def usable_choices(cls, value: object) -> object:
+        """Keep the model's answer buttons usable instead of failing the whole reply.
+
+        Blank, repeated or over-long answers are dropped and at most four are kept. A single
+        answer is no choice, so then there are none and the user types the answer.
+        """
+        if not isinstance(value, list):
+            return value
+        kept: list[str] = []
+        for choice in value:
+            text = choice.strip() if isinstance(choice, str) else ""
+            if text and len(text) <= CHOICE_LENGTH and text not in kept:
+                kept.append(text)
+        kept = kept[:MAX_CHOICES]
+        return kept if len(kept) >= 2 else []
 
 
 class ChatReply(BaseModel):
@@ -102,7 +128,10 @@ class ChatReply(BaseModel):
     summary: list[str] = Field(default_factory=list, description="사용자에게 보여줄 변경 내역")
     choices: list[str] = Field(
         default_factory=list,
-        description="추가 질문의 답변 후보. 선택한 문자열을 다음 message로 전송",
+        description=(
+            "짐싹이 되묻는 질문의 답변 후보 2~4개. 고른 문자열을 그대로 다음 message로 보낸다. "
+            "되묻지 않는 답변에서는 빈 목록"
+        ),
     )
     advance: bool = Field(default=False, description="true면 다음 검토 질문으로 이동")
 
@@ -118,6 +147,9 @@ class ChatApplied(BaseModel):
     message: str = Field(description="저장 결과와, 필요한 경우 다음에 물어볼 추가 질문")
     choices: list[str] = Field(
         default_factory=list,
-        description="추가 질문의 답변 후보. 선택한 문자열을 다음 message로 전송",
+        description=(
+            "짐싹이 되묻는 질문의 답변 후보 2~4개. 고른 문자열을 그대로 다음 message로 보낸다. "
+            "되묻지 않는 답변에서는 빈 목록"
+        ),
     )
     advance: bool = Field(default=True, description="true면 다음 검토 질문으로 이동")
