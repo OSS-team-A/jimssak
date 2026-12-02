@@ -46,6 +46,9 @@ ACCESS_RESPONSES = {
     404: {"description": "없거나, 만료되었거나, 다른 사용자의 이사"},
 }
 EXAMPLE_PROPOSAL_ID = "f130b544-5aed-4d25-b342-5cbf0becde89"
+# Answers offered when a new item's size is missing. The first one adds it without a size.
+ADD_WITHOUT_SIZE = "크기는 몰라요, 그냥 추가할게요"
+SIZE_CHOICES = [ADD_WITHOUT_SIZE, "추가하지 않을게요"]
 
 
 @dataclass
@@ -249,7 +252,9 @@ def _move_update(
         "크기가 빠진 추가 요청은 필요한 크기를 질문한다. 다른 변경은 "
         "`proposal_id`가 있으면 `summary`로 변경 내용을 표시하고, 사용자 확인 후 "
         "`POST /api/v1/moves/{move_id}/chat/apply`를 호출한다. "
-        "`proposal_id`가 null이면 `message`와 `choices`를 채팅에 표시한다. "
+        "`proposal_id`가 null이면 `message`와 `choices`를 채팅에 표시한다. 짐싹이 되묻는 "
+        "답변이면 `choices`에 답변 후보 2~4개가 오고, 고른 문자열을 그대로 다음 `message`로 "
+        "보낸다. 크기를 묻는 답변의 `크기는 몰라요, 그냥 추가할게요`는 크기 없이 추가한다. "
         "`advance`가 true면 다음 검토 질문으로 이동한다."
     ),
     responses={
@@ -313,14 +318,18 @@ def propose(
         raise HTTPException(502, "답변을 가져오지 못했어요. 다시 시도해주세요.") from exc
     changes = interpretation.changes
     if changes is None:
-        return ChatReply(message=interpretation.message, choices=interpretation.choices,
+        # Answer buttons belong to questions only; a reply that moves on has none.
+        asking = not interpretation.advance
+        return ChatReply(message=interpretation.message,
+                         choices=interpretation.choices if asking else [],
                          advance=interpretation.advance)
     if _additions_only(changes):
         missing = _missing_addition_sizes(changes, body.message)
-        if missing:
+        if missing and body.message != ADD_WITHOUT_SIZE:
             names = ", ".join(missing)
             return ChatReply(
-                message=f"{names}의 크기를 알려주세요. 알고 있는 치수를 cm나 mm로 적어주세요."
+                message=f"{names}의 크기를 알려주세요. 알고 있는 치수를 cm나 mm로 적어주세요.",
+                choices=SIZE_CHOICES,
             )
         with edit_inventory(analyses.db, job.analysis_id) as row:
             if row is None or row["confirmed"] or inventory_from_row(row) != state.inventory:

@@ -299,6 +299,82 @@ def test_chat_asks_for_missing_size_then_adds_item_without_confirmation(demo_cli
     assert demo_client.get(inventory_url, headers=headers).json() == second.json()["inventory"]
 
 
+
+def test_chat_question_offers_answers_the_server_understands(demo_client, monkeypatch):
+    clock = Clock(demo_client)
+    url, headers = new_move(demo_client)
+    upload(demo_client, url, headers)
+    clock.advance(6)
+    desk = demo_client.get(f"{url}/inventory", headers=headers).json()["items"][0]
+    question = "책상을 이삿짐 목록에서 제외할까요, 그대로 둘까요?"
+    replies = {
+        "아 잠깐만 책상 다시 뺄까": {"message": question,
+                                    "choices": ["제외할게요", "그대로 둘게요"]},
+        "제외할게요": {"message": "책상을 제외할까요?", "changes": {"items": [
+            {"action": "exclude", "item_id": desk["item_id"]}]},
+            "choices": ["예", "아니요"]},
+        # A reply that moves on has no buttons even if the model gave some.
+        "그대로 둘게요": {"message": "그대로 둘게요.", "advance": True,
+                       "choices": ["예", "아니요"]},
+    }
+    monkeypatch.setattr(demo_client.app.state.move_chat, "interpret",
+                        lambda body, _: ChatInterpretation.model_validate(replies[body.message]))
+    history = [{"role": "user", "content": "아 잠깐만 책상 다시 뺄까"},
+               {"role": "assistant", "content": question}]
+
+    asked = demo_client.post(f"{url}/chat", headers=headers,
+                             json={"message": "아 잠깐만 책상 다시 뺄까"}).json()
+    assert asked["choices"] == ["제외할게요", "그대로 둘게요"]
+    assert (asked["proposal_id"], asked["advance"]) == (None, False)
+
+    excluded = demo_client.post(f"{url}/chat", headers=headers,
+                                json={"message": asked["choices"][0], "history": history}).json()
+    assert excluded["summary"] == ["책상 1개 제외"] and excluded["choices"] == []
+
+    kept = demo_client.post(f"{url}/chat", headers=headers,
+                            json={"message": asked["choices"][1], "history": history}).json()
+    assert (kept["choices"], kept["advance"], kept["proposal_id"]) == ([], True, None)
+
+
+def test_size_question_offers_adding_without_a_size(demo_client, monkeypatch):
+    clock = Clock(demo_client)
+    url, headers = new_move(demo_client)
+    upload(demo_client, url, headers)
+    clock.advance(6)
+    before = demo_client.get(f"{url}/inventory", headers=headers).json()
+    speaker = ChatInterpretation.model_validate({
+        "message": "스피커를 추가할까요?",
+        "changes": {"items": [{"action": "add", "item": {"label_ko": "스피커"}}]},
+    })
+    monkeypatch.setattr(demo_client.app.state.move_chat, "interpret", lambda *_: speaker)
+
+    asked = demo_client.post(f"{url}/chat", headers=headers,
+                             json={"message": "스피커 추가해줘"}).json()
+    assert asked["choices"] == ["크기는 몰라요, 그냥 추가할게요", "추가하지 않을게요"]
+    assert demo_client.get(f"{url}/inventory", headers=headers).json() == before
+
+    added = demo_client.post(f"{url}/chat", headers=headers, json={
+        "message": asked["choices"][0],
+        "history": [{"role": "user", "content": "스피커 추가해줘"},
+                    {"role": "assistant", "content": asked["message"]}],
+    }).json()
+    assert added["choices"] == [] and "추가했어요" in added["message"]
+    item = added["inventory"]["items"][-1]
+    assert item["label_ko"] == "스피커"
+    assert item["dimensions_cm"] == {"width": None, "depth": None, "height": None}
+
+
+@pytest.mark.parametrize(("given", "shown"), [
+    (["1개", "2개", "3개"], ["1개", "2개", "3개"]),
+    ([" 1개 ", "1개", "", "2개", "3개", "4개", "5개"], ["1개", "2개", "3개", "4개"]),
+    (["네", "x" * 41], []),     # one usable answer is no choice
+    ([], []),
+])
+def test_model_choices_are_tidied_not_rejected(given, shown):
+    reply = ChatInterpretation.model_validate({"message": "몇 개 추가할까요?", "choices": given})
+    assert reply.choices == shown
+
+
 def test_chat_rejects_confirmation_after_inventory_changed(demo_client, monkeypatch):
     clock = Clock(demo_client)
     url, headers = new_move(demo_client)
