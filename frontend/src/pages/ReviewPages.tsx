@@ -511,6 +511,15 @@ export function ChatPage() {
     return draft.choices.length > 0 || !!last.followUp;
   }
 
+  // 버튼 대신 채팅으로 답했으면, 짐싹이 답한 뒤 아직 버튼으로 답하지 않은 질문과 버튼 세트를 대화 아래에 다시 보여준다.
+  const hasExchange = (questionStep: number) => !!draft?.chatMessages.some(entry => entry.step === questionStep);
+  function shouldReask(questionStep: number) {
+    if (!draft || draft.step !== questionStep) return false;
+    const last = draft.chatMessages.filter(entry => entry.step === questionStep).at(-1);
+    // 마지막이 내 말풍선인 경우("반영하지 않을래요.")에도 다시 묻는다.
+    return !!last && !draft.pendingProposal && !sending && !awaitingAnswer(questionStep);
+  }
+
   function chatExchange(questionStep: number) {
     if (!draft) return null;
     const messages = draft.chatMessages.filter(entry => entry.step === questionStep);
@@ -572,8 +581,14 @@ export function ChatPage() {
         <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
         <p className="review-chat-intro">{analysis?.demo ? '서버의 예시 이삿짐을 정리했어요.' : '영상에서 찾은 이삿짐을 정리했어요.'}<br />목록 탭을 눌러 맞는지 확인해주세요.</p>
         <InventorySummaryCard inventory={inventory} onOpen={() => navigateReview(routes.inventory)} />
+        {step === 0 && !sending && !hasExchange(0) && <Button disabled={!!draft.pendingProposal} onClick={() => void next()}>확인했어요</Button>}
         {chatExchange(0)}
-        {step === 0 && !sending && <Button disabled={!!draft.pendingProposal} onClick={() => void next()}>확인했어요</Button>}
+        {shouldReask(0) && <div className="review-chat-reask">
+          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+          <p className="review-chat-intro">목록 탭을 눌러 이삿짐이 맞는지 확인해주세요.</p>
+          <InventorySummaryCard inventory={inventory} onOpen={() => navigateReview(routes.inventory)} />
+          <Button onClick={() => void next()}>확인했어요</Button>
+        </div>}
       </section>
       {step > 0 && !draft.chatMessages.some(entry => entry.step === 0 && entry.inventory) && <div className="review-user-bubble">목록을 확인했어요</div>}
       {questions.slice(0, Math.min(step, 3)).map((question, index) => {
@@ -585,9 +600,15 @@ export function ChatPage() {
           <h1>{question.title}</h1>
           <p className="review-chat-intro">{question.description}</p>
           <div className="review-example"><strong>예를 들어 이렇게 알려주세요</strong><p>{question.example}</p></div>
+          {!completed && !hasExchange(questionStep) && !draft.pendingProposal && !sending && <Button onClick={() => void next()}>{question.skip}</Button>}
           {chatExchange(questionStep)}
           {completed && !draft.chatMessages.some(entry => entry.step === questionStep && entry.role === 'user') && <div className="review-user-bubble">{answer}</div>}
-          {!completed && !draft.pendingProposal && !sending && !awaitingAnswer(questionStep) && <Button onClick={() => void next()}>{question.skip}</Button>}
+          {shouldReask(questionStep) && <div className="review-chat-reask">
+            <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+            <h1>{question.title}</h1>
+            <p className="review-chat-intro">{question.description}</p>
+            <Button onClick={() => void next()}>{question.skip}</Button>
+          </div>}
         </section>;
       })}
       {step === 4 && <section className={`review-chat-turn${delayedStep === 4 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="4">
@@ -601,7 +622,7 @@ export function ChatPage() {
         {(() => {
           // 채팅을 주고받은 뒤에는 위의 질문에서 버튼을 빼고, 대화 아래에서 같은 질문을 다시 묻는다.
           const step4Messages = draft.chatMessages.filter(entry => entry.step === 4);
-          const reask = step4Messages.at(-1)?.role === 'assistant' && !draft.pendingProposal && !sending && !awaitingAnswer(4);
+          const reask = shouldReask(4);
           // 스크롤 기준점: 조건에 답할 때마다 바뀌는 키로 다음 질문의 프로필을 찾는다.
           const promptKey = `condition-prompt-${draft.conditionAnswers?.length ?? 0}`;
           const prompt = (actions: boolean) => condition ? <>
@@ -631,17 +652,29 @@ export function ChatPage() {
       {step >= 5 && <section className="review-chat-turn review-estimate-turn" data-chat-step="5">
         <EstimateConversation total={total} selected={draft.selectedMoveType} pdfEnabled={canDownload} onSelect={type => updateDraft(current => ({ ...current, selectedMoveType: type }))} onPdf={onPdf} />
         {chatExchange(5)}
+        {shouldReask(5) && <div className="review-chat-reask">
+          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+          <h1>이사 유형별 예상 비용</h1>
+          <p className="review-chat-intro">위에서 이사 유형을 고른 뒤 명세서를 받아 여러 업체에 전달하고 실제 금액을 문의하세요.</p>
+          <Button aria-disabled={!canDownload} onClick={onPdf}>이삿짐 명세서 PDF 받기</Button>
+        </div>}
       </section>}
       {step >= 5 && draft.notes.filter(note => note.step === 5).map((note, index) => <div className="review-user-bubble" key={index}>{note.text}</div>)}
       {step >= 6 && <section className={`review-chat-turn review-document-turn${delayedStep === 6 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="6">
         <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
         <h1>이삿짐 명세서를 받았어요</h1>
         <p className="review-chat-intro">이 명세서를 바탕으로 이사업체의 제안을 비교해볼까요?</p>
-        {step === 6 && <Button disabled={offerBusy || (offerRequest !== null && (offerRequest.status === 'pending' || offerRequest.status === 'partial'))} onClick={() => void onRequestOffers()}>{offerBusy ? '요청 중...' : offerRequest && (offerRequest.status === 'pending' || offerRequest.status === 'partial') ? '업체 제안을 기다리고 있어요' : offerRequest ? '업체 제안 다시 요청하기' : '업체 제안 받아보기'}</Button>}
+        {step === 6 && !hasExchange(6) && <Button disabled={offerBusy || (offerRequest !== null && (offerRequest.status === 'pending' || offerRequest.status === 'partial'))} onClick={() => void onRequestOffers()}>{offerBusy ? '요청 중...' : offerRequest && (offerRequest.status === 'pending' || offerRequest.status === 'partial') ? '업체 제안을 기다리고 있어요' : offerRequest ? '업체 제안 다시 요청하기' : '업체 제안 받아보기'}</Button>}
         {step === 6 && offerRequest && (offerRequest.status === 'expired' || offerRequest.status === 'completed') && !offerRequest.offers.length && <p className="review-local-note" role="status">{offerRequest.error ?? '아직 도착한 업체 제안이 없어요. 다시 요청할 수 있어요.'}</p>}
         {step >= 6 && offerError && <p className="review-local-note" role="alert">{offerError} <button type="button" onClick={() => { setOfferError(''); setOfferRetry(value => value + 1); }}>다시 확인하기</button></p>}
         {step >= 7 && <div className="review-user-bubble">업체 제안을 받아볼래요.</div>}
         {chatExchange(6)}
+        {shouldReask(6) && <div className="review-chat-reask">
+          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+          <h1>이삿짐 명세서를 받았어요</h1>
+          <p className="review-chat-intro">이 명세서를 바탕으로 이사업체의 제안을 비교해볼까요?</p>
+          <Button disabled={offerBusy || (offerRequest !== null && (offerRequest.status === 'pending' || offerRequest.status === 'partial'))} onClick={() => void onRequestOffers()}>{offerBusy ? '요청 중...' : offerRequest && (offerRequest.status === 'pending' || offerRequest.status === 'partial') ? '업체 제안을 기다리고 있어요' : offerRequest ? '업체 제안 다시 요청하기' : '업체 제안 받아보기'}</Button>
+        </div>}
       </section>}
       {step >= 7 && offerRequest && <section className={`review-chat-turn review-offer-turn${delayedStep === 7 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="7">
         <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
@@ -671,6 +704,13 @@ export function ChatPage() {
         {!finalContract && !offerRequest.offers.some(offer => offer.status === 'submitted' && !offer.stale) && <Button variant="secondary" disabled={offerBusy} onClick={() => void onRequestOffers()}>업체 제안 다시 요청하기</Button>}
         <button className="review-text-button" type="button" onClick={onCompleteMove}>나의 이사 기록에서 이사 완료하기↗︎</button>
         {chatExchange(7)}
+        {shouldReask(7) && <div className="review-chat-reask">
+          <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+          <h1>이사업체의 제안이 도착했어요.</h1>
+          <p className="review-chat-intro">업체별 견적과 조건을 비교하고,<br />계약서 초안을 발급할 업체를 선택해 주세요.</p>
+          <Button disabled={contractBusy} aria-disabled={!finalContract && !offerRequest.offers.some(offer => offer.offer_id === draft.selectedOfferId && offer.status === 'submitted' && !offer.stale)} onClick={() => void onContractPdf()}>{contractBusy ? '계약서 초안 준비 중...' : finalContract ? '확정한 업체의 계약서 초안 받기' : '선택한 업체로 계약서 초안 받기'}</Button>
+          <button className="review-text-button" type="button" onClick={onCompleteMove}>나의 이사 기록에서 이사 완료하기↗︎</button>
+        </div>}
       </section>}
     </div> : <ReviewGate loading={loading} error={error} hasMove={!!move} completed={analysis?.status === 'completed'} onRetry={retry} />}
     <div className="review-chat-bottom">
