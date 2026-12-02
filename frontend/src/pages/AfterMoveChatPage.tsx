@@ -165,7 +165,7 @@ export function AfterMoveChatPage() {
           {items.length === 0 && <span className="review-summary-empty">비교할 물품이 없어요.</span>}
           <span className={`review-summary-count${open.length ? ' after-concern-count' : ''}`}>총 {total}개 · {open.length ? `확인이 필요한 물품 ${open.length}개` : '누르면 자세히 볼 수 있어요'}</span>
         </button>
-        {!listChecked && <Button onClick={() => update(current => ({ ...current, listChecked: true }))}>확인했어요</Button>}
+        {!listChecked && !chat.messages.length && <Button onClick={() => update(current => ({ ...current, listChecked: true }))}>확인했어요</Button>}
       </section>
       {listChecked && <>
         <div className="review-user-bubble">{LIST_CHECKED_TEXT}</div>
@@ -194,10 +194,24 @@ export function AfterMoveChatPage() {
         <div className="review-user-bubble">{pendingText}</div>
         <div className="review-assistant-reply" role="status"><Avatar /><p className="review-chat-intro">{pendingText === APPLY_TEXT ? '확인 결과를 저장하고 있어요.' : '답변을 준비하고 있어요.'}</p></div>
       </>}
-      {listChecked && !reviewed && !chat.pending && !busy && <div className="after-chat-save">
+      {/* 버튼 대신 채팅으로 답했으면, 답변 뒤에 아직 누르지 않은 질문과 버튼 세트를 다시 보여준다. */}
+      {!listChecked && !reviewed && chat.messages.length > 0 && !chat.pending && !busy && <div className="review-chat-reask">
+        <Avatar />
+        <p className="review-chat-intro">목록 탭을 눌러 직접 확인해주세요.</p>
+        <Button onClick={() => update(current => ({ ...current, listChecked: true }))}>확인했어요</Button>
+      </div>}
+      {listChecked && !reviewed && !chat.pending && !busy && (chat.messages.length > 0 ? <div className="review-chat-reask">
+        <Avatar />
+        <h1>물품은 직접 확인해보셨나요?</h1>
+        <p className="review-chat-intro">상태가 달라 보이거나 영상에서 찾지 못한 물품을<br />목록에서 확인해주세요. 직접 확인한 결과가 있다면<br />채팅으로 알려주셔도 돼요.</p>
+        <div className="after-chat-save">
+          <Button onClick={() => void finish()}>검토 결과 저장하기</Button>
+          <p className="review-local-note">확인하지 못한 물품은 확인 필요로 저장돼요</p>
+        </div>
+      </div> : <div className="after-chat-save">
         <Button onClick={() => void finish()}>검토 결과 저장하기</Button>
         <p className="review-local-note">확인하지 못한 물품은 확인 필요로 저장돼요</p>
-      </div>}
+      </div>)}
       {reviewed && <section className="review-chat-turn">
         <Avatar />
         <h1>이사 후 물품 확인을 마쳤어요</h1>
