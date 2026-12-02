@@ -3,7 +3,8 @@ import { navigate, routes } from '../app/routes';
 import { Button } from '../components/common/Button';
 import { ApiError } from '../api/client';
 import { checkComparisonItem, completeComparison, getComparison, retryComparison, type Comparison } from '../api/comparison';
-import { getAnalysisPhoto, getInventory } from '../api/moves';
+import { getInventory } from '../api/moves';
+import { AnalysisPhoto } from '../components/common/AnalysisPhoto';
 import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
 import type { Inventory } from '../types/move';
 import downIcon from '../assets/inventory-chevron-down.svg';
@@ -19,21 +20,6 @@ function activeMove(): MoveSession | null {
   } catch { return null; }
 }
 
-function ComparisonPhoto({ path, label, guestToken }: { path: string | null; label: string; guestToken: string }) {
-  const [src, setSrc] = useState('');
-  useEffect(() => {
-    if (!path) { setSrc(''); return; }
-    let active = true;
-    let objectUrl = '';
-    void getAnalysisPhoto(path, guestToken).then(blob => {
-      if (!active) return;
-      objectUrl = URL.createObjectURL(blob);
-      setSrc(objectUrl);
-    }).catch(() => { if (active) setSrc(''); });
-    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [path, guestToken]);
-  return <div className="review-inventory-photo">{src && <img src={src} alt={`${label} 분석 사진`} />}</div>;
-}
 
 export function AfterMoveReviewPage() {
   const [move] = useState(activeMove);
@@ -108,7 +94,7 @@ export function AfterMoveReviewPage() {
           return <div className={`review-inventory-item${concern ? ' after-item-concern' : ''}`} key={item.item_id}>
             <div className="review-inventory-row" onClick={() => setExpanded(open ? null : item.item_id)}>
               <small>{String(index + 1).padStart(2, '0')}</small><strong>{item.label_ko}</strong>
-              <div className="review-quantity" aria-label={`수량 ${item.quantity}개`}><img src={minusIcon} alt="" /><b>{item.quantity}</b><img src={plusIcon} alt="" /></div>
+              <div className="review-quantity" aria-label={`수량 ${item.quantity}개`} onClick={event => event.stopPropagation()}><img src={minusIcon} alt="" /><b>{item.quantity}</b><img src={plusIcon} alt="" /></div>
               <span>{inventorySize(measured)}</span>
               <button className={`review-expand${open ? ' is-open' : ''}`} type="button" onClick={event => { event.stopPropagation(); setExpanded(open ? null : item.item_id); }} aria-label={`${item.label_ko} 상세 ${open ? '닫기' : '보기'}`} aria-expanded={open} aria-controls={`after-item-${item.item_id}`}><img src={downIcon} alt="" /></button>
             </div>
@@ -116,8 +102,8 @@ export function AfterMoveReviewPage() {
               <p>{item.result === 'changed' ? '상태 변화가 의심돼요.' : item.result === 'missing' ? '이사 후 영상에서 확인되지 않았어요.' : '이상 없는 물품이에요.'}</p>
               {item.reasons.length > 0 && <p>{item.reasons.join(' · ')}</p>}
               <div className="after-review-photo-stack">
-                <ComparisonPhoto path={open ? item.before_photos[0]?.image_url ?? null : null} label={`${item.label_ko} 이사 전`} guestToken={move?.guest_token ?? ''} />
-                <ComparisonPhoto path={open ? item.after_photos[0]?.image_url ?? null : null} label={`${item.label_ko} 이사 후`} guestToken={move?.guest_token ?? ''} />
+                <AnalysisPhoto path={item.before_photos[0]?.image_url ?? null} active={open} label={`${item.label_ko} 이사 전`} guestToken={move?.guest_token ?? ''} />
+                <AnalysisPhoto path={item.after_photos[0]?.image_url ?? null} active={open} label={`${item.label_ko} 이사 후`} guestToken={move?.guest_token ?? ''} />
               </div>
               <dl><dt>크기</dt><dd>{inventorySize(measured)}</dd><dt>예상 무게</dt><dd>{inventoryWeight(measured)}</dd><dt>분리 여부</dt><dd>{item.disassembly_possible == null ? '확인 필요' : item.disassembly_possible ? '분리 가능' : '분리 불가'}</dd></dl>
               {item.needs_check && <div className="after-review-confirm"><button type="button" className={item.user_check === 'confirmed' ? 'selected' : ''} disabled={saving || !!comparison.reviewed_at} onClick={() => void saveCheck(item.item_id, 'confirmed')}>✓ 직접 확인했어요</button><button type="button" className={item.user_check === 'not_found' ? 'selected' : ''} disabled={saving || !!comparison.reviewed_at} onClick={() => void saveCheck(item.item_id, 'not_found')}>? 아직 못 찾았어요</button></div>}
