@@ -252,3 +252,21 @@ class ContractDraft(BaseModel):
     special_terms: str | None
     missing_fields: list[str] = Field(description=MISSING_DOC)
     created_at: datetime
+
+
+class ContractDraftSummary(BaseModel):
+    draft_id: str
+    version: int = Field(description="이 초안의 최신 버전")
+    status: Literal["draft", "reviewed", "signed", "cancelled"]
+    offer_id: str
+    vendor_name: str | None
+    total: int = Field(description="계약 총액(원)")
+    created_at: datetime = Field(description="최신 버전을 만든 시각")
+
+
+class ContractDraftList(BaseModel):
+    drafts: list[ContractDraftSummary] = Field(description="초안마다 최신 버전 하나, 최근 것 먼저")
+    final_draft_id: str | None = Field(
+        description="최종 확정한 초안. 확정 전이면 null. "
+                    "확정 뒤에는 초안을 새로 만들거나 고칠 수 없다"
+    )

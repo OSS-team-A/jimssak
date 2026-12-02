@@ -242,6 +242,12 @@ CREATE TABLE IF NOT EXISTS contract_drafts (
     FOREIGN KEY (offer_id, offer_version) REFERENCES vendor_offers(offer_id, version)
 );
 CREATE INDEX IF NOT EXISTS contract_drafts_move ON contract_drafts(move_id);
+-- The vendor the user actually moved with: one draft per move, fixed once chosen.
+CREATE TABLE IF NOT EXISTS move_final_drafts (
+    move_id TEXT PRIMARY KEY REFERENCES moves(id) ON DELETE CASCADE,
+    draft_id TEXT NOT NULL,
+    finalized_at BIGINT NOT NULL
+);
 -- Include successful analyses saved before editable inventories existed.
 INSERT INTO move_inventories (analysis_id, items)
 SELECT a.analysis_id, a.result_json::jsonb -> 'items' FROM move_analyses a

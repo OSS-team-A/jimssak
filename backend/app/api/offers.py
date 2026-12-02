@@ -6,14 +6,16 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from ..schemas.offers import (
     ContractDraft,
     ContractDraftIn,
+    ContractDraftList,
     ContractDraftPatch,
+    ContractDraftSummary,
     Offer,
     OfferList,
     OfferRequestOut,
     OfferTerms,
     Vendor,
 )
-from ..services.contracts import ContractStore, build_contract
+from ..services.contracts import AlreadyFinal, ContractStore, build_contract
 from ..services.offers import OfferStore, move_snapshot, snapshot_version, today_kst
 from .moves import AccessibleMove, AnalysisDep, GuardedRoute, MoveStoreDep
 
@@ -154,6 +156,9 @@ def get_contract_store(request: Request) -> ContractStore:
 ContractDep = Annotated[ContractStore, Depends(get_contract_store)]
 
 
+FINAL = {"description": "이미 최종 확정한 이사. `detail`은 화면에 그대로 보여 줄 문장"}
+
+
 def draft_out(row: dict) -> ContractDraft:
     return ContractDraft(**row["content"], draft_id=row["draft_id"], version=row["version"],
                          status=row["status"], created_at=_time(row["created_at"]))
@@ -170,7 +175,8 @@ def draft_out(row: dict) -> ContractDraft:
         "`confirm_stale: true`가 있어야 만든다. 같은 제안으로 다시 만들면 새 초안이 생긴다."
     ),
     responses={**ACCESS, 404: {"description": "이 이사의 제안이 아님"},
-               409: {"description": "철회·만료된 제안, 또는 재확인 없이 오래된 제안"}},
+               409: {"description": "철회·만료된 제안, 재확인 없이 오래된 제안, "
+                                    "또는 이미 최종 확정한 이사"}},
 )
 def create_contract_draft(
     move: AccessibleMove, body: ContractDraftIn, moves: MoveStoreDep, analyses: AnalysisDep,
@@ -197,7 +203,29 @@ def create_contract_draft(
         customer_phone=body.customer_phone, special_terms=body.special_terms,
         based_on_stale_offer=shown.stale,
     )
-    return draft_out(contracts.create(move.id, content))
+    try:
+        return draft_out(contracts.create(move.id, content))
+    except AlreadyFinal as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+
+@router.get(
+    "/{move_id}/contract-drafts",
+    summary="받은 계약서 초안 목록 (SC-11, SC-13A)",
+    description=(
+        "이 이사에서 받은 초안마다 최신 버전 하나를 최근 것부터 돌려준다. 다른 업체로 새 초안을 "
+        "만들기 전 확인 창과, 이사 기록의 최종 업체 복원에 쓴다. `final_draft_id`는 최종 확정한 "
+        "초안이고, 확정 전이면 null이다."
+    ),
+    responses=ACCESS,
+)
+def list_contract_drafts(move: AccessibleMove, contracts: ContractDep) -> ContractDraftList:
+    rows, final = contracts.latest_drafts(move.id)
+    return ContractDraftList(final_draft_id=final, drafts=[ContractDraftSummary(
+        draft_id=row["draft_id"], version=row["version"], status=row["status"],
+        offer_id=row["offer_id"], vendor_name=row["content"]["vendor"]["name"],
+        total=row["content"]["charges"]["total"], created_at=_time(row["created_at"]),
+    ) for row in rows])
 
 
 @router.get(
@@ -223,12 +251,39 @@ def get_contract_draft(
         "고객 성명·연락처·특약을 고친 새 버전을 만든다. 이전 버전은 그대로 남는다. "
         "금액이나 목록이 바뀌었으면 고치지 말고 새 제안으로 초안을 다시 만든다."
     ),
-    responses={**ACCESS, 404: {"description": "없는 초안"}},
+    responses={**ACCESS, 404: {"description": "없는 초안"}, 409: FINAL},
 )
 def revise_contract_draft(
     move: AccessibleMove, draft_id: str, body: ContractDraftPatch, contracts: ContractDep,
 ) -> ContractDraft:
-    row = contracts.revise(move.id, draft_id, body.model_dump(exclude_unset=True))
+    try:
+        row = contracts.revise(move.id, draft_id, body.model_dump(exclude_unset=True))
+    except AlreadyFinal as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "계약서 초안을 찾을 수 없습니다.")
+    return draft_out(row)
+
+
+@router.post(
+    "/{move_id}/contract-drafts/{draft_id}/finalize",
+    summary="최종 업체 확정 (SC-13A)",
+    description=(
+        "실제로 이사한 업체의 초안을 최종으로 확정한다. 확정한 초안은 `status: signed`인 새 "
+        "버전이 된다. 같은 초안을 다시 확정하면 같은 결과를 돌려준다(두 번 눌러도 안전). "
+        "확정한 뒤에는 이 이사에서 초안을 새로 만들거나 고칠 수 없다(409)."
+    ),
+    responses={**ACCESS, 404: {"description": "없는 초안"},
+               409: {"description": "다른 초안을 이미 확정함. `detail`은 화면에 그대로 보여 줄 "
+                                    "문장(예: 이미 A업체로 확정했어요.)"}},
+)
+def finalize_contract_draft(
+    move: AccessibleMove, draft_id: str, contracts: ContractDep,
+) -> ContractDraft:
+    try:
+        row = contracts.finalize(move.id, draft_id)
+    except AlreadyFinal as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "계약서 초안을 찾을 수 없습니다.")
     return draft_out(row)

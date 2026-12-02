@@ -3,6 +3,7 @@ from datetime import date, timedelta
 import pytest
 
 from backend.app.api import offers as offers_api
+from backend.app.services.contracts import with_ro
 from backend.tests.test_offers import Clock, confirmed_move, make_client
 from backend.tests.test_vendor_offers import INTERNAL, KEY, VENDOR, offer
 
@@ -119,3 +120,88 @@ def test_bad_contract_input_is_rejected(client, change):
     response = client.post(f"{url}/contract-drafts", headers=headers,
                            json={"offer_id": offers[0]["offer_id"], **change})
     assert response.status_code == 422
+
+
+def test_drafts_are_listed_and_one_is_finalized(client):
+    url, headers, offers, _ = demo_offers(client)
+    store = client.app.state.contract_store
+    store.clock = lambda: 1_000
+    a = client.post(f"{url}/contract-drafts", headers=headers,
+                    json={"offer_id": offers[0]["offer_id"]}).json()
+    client.patch(f"{url}/contract-drafts/{a['draft_id']}", headers=headers,
+                 json={"customer_name": "홍길동"})
+    store.clock = lambda: 2_000
+    b = client.post(f"{url}/contract-drafts", headers=headers,
+                    json={"offer_id": offers[1]["offer_id"]}).json()
+
+    listed = client.get(f"{url}/contract-drafts", headers=headers)
+    assert listed.status_code == 200, listed.text
+    body = listed.json()
+    assert body["final_draft_id"] is None
+    # One row per draft, its latest version, newest first.
+    assert [(d["draft_id"], d["version"]) for d in body["drafts"]] \
+        == [(b["draft_id"], 1), (a["draft_id"], 2)]
+    assert body["drafts"][1] | {"created_at": None} == {
+        "draft_id": a["draft_id"], "version": 2, "status": "draft",
+        "offer_id": offers[0]["offer_id"], "vendor_name": "A업체",
+        "total": offers[0]["amount"], "created_at": None,
+    }
+
+    path = f"{url}/contract-drafts/{a['draft_id']}/finalize"
+    final = client.post(path, headers=headers)
+    assert final.status_code == 200, final.text
+    assert final.json()["status"] == "signed" and final.json()["version"] == 3
+    assert final.json()["customer"]["name"] == "홍길동"
+    # Pressing it again is safe and gives the same draft.
+    assert client.post(path, headers=headers).json() == final.json()
+
+    body = client.get(f"{url}/contract-drafts", headers=headers).json()
+    assert body["final_draft_id"] == a["draft_id"]
+    shown = {d["draft_id"]: (d["version"], d["status"]) for d in body["drafts"]}
+    assert shown == {a["draft_id"]: (3, "signed"), b["draft_id"]: (1, "draft")}
+
+
+def test_after_finalizing_the_drafts_are_fixed(client):
+    url, headers, offers, _ = demo_offers(client)
+    a, b = (client.post(f"{url}/contract-drafts", headers=headers,
+                        json={"offer_id": offer["offer_id"]}).json() for offer in offers[:2])
+    client.post(f"{url}/contract-drafts/{a['draft_id']}/finalize", headers=headers)
+
+    for response in (
+        client.post(f"{url}/contract-drafts/{b['draft_id']}/finalize", headers=headers),
+        client.post(f"{url}/contract-drafts", headers=headers,
+                    json={"offer_id": offers[1]["offer_id"]}),
+        client.patch(f"{url}/contract-drafts/{a['draft_id']}", headers=headers,
+                     json={"special_terms": "추가"}),
+    ):
+        assert response.status_code == 409
+        assert response.json()["detail"] == "이미 A업체로 확정했어요."
+    assert client.get(f"{url}/contract-drafts", headers=headers).json()["final_draft_id"] \
+        == a["draft_id"]
+
+
+def test_finalizing_needs_access_to_the_move(client):
+    url, headers, offers, clock = demo_offers(client)
+    draft = client.post(f"{url}/contract-drafts", headers=headers,
+                        json={"offer_id": offers[0]["offer_id"]}).json()
+    path = f"{url}/contract-drafts/{draft['draft_id']}/finalize"
+    other_url, other = confirmed_move(client, clock)
+    assert client.post(path, headers=other).status_code == 404
+    assert client.get(f"{url}/contract-drafts", headers=other).status_code == 404
+    assert client.post(path).status_code == 401
+    assert client.get(f"{url}/contract-drafts").status_code == 401
+    # Another move's draft cannot be finalized from one's own move.
+    assert client.post(f"{other_url}/contract-drafts/{draft['draft_id']}/finalize",
+                       headers=other).status_code == 404
+    assert client.post(f"{url}/contract-drafts/cdr_nothing/finalize",
+                       headers=headers).status_code == 404
+    assert client.get(f"{other_url}/contract-drafts", headers=other).json() \
+        == {"drafts": [], "final_draft_id": None}
+
+
+@pytest.mark.parametrize(("name", "expected"), [
+    ("A업체", "A업체로"), ("바른이사", "바른이사로"), ("한결", "한결로"),
+    ("이삿짐센터", "이삿짐센터로"), ("짐싹이사집", "짐싹이사집으로"), ("ABC", "ABC로"),
+])
+def test_vendor_name_particle(name, expected):
+    assert with_ro(name) == expected
