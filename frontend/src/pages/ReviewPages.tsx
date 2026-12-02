@@ -13,7 +13,8 @@ import { navigateReview, useReview, type ReviewDraft } from '../features/review'
 import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
 import { downloadReviewPdf } from '../features/reviewPdf';
 import { downloadContractPdf } from '../features/contractPdf';
-import { createContractDraft, getOfferRequest, listOffers, requestOffers, type OfferRequest, type VendorOffer } from '../api/offers';
+import { createContractDraft, finalizeContractDraft, getContractDraft, getOfferRequest, listContractDrafts, listOffers, requestOffers, type OfferRequest, type VendorOffer } from '../api/offers';
+import { draftErrorMessage, finalDraft, latestDraftPerOffer, otherOfferDraft, toDraftState, withDraft, withRo, type DraftState, type DraftSummary } from '../features/contractDrafts';
 import { nextMoveCondition, placeForConditionPatch, type ConditionAnswer } from '../features/moveConditionAdapter';
 import type { Inventory, MoveSnapshot } from '../types/move';
 import chatAvatar from '../assets/chat-avatar.svg';
@@ -98,6 +99,48 @@ function ContractNotice({ notice, onClose }: { notice: PdfNoticeState; onClose: 
   </div></div>;
 }
 
+function ConfirmDialog({ title, message, confirm, onConfirm, onClose }: { title: string; message: string; confirm: string; onConfirm: () => void; onClose: () => void }) {
+  return <div className="review-dialog-backdrop" onClick={onClose}><div className="review-dialog review-pdf-dialog review-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" onClick={event => event.stopPropagation()}>
+    <h2 id="confirm-dialog-title">{title}</h2>
+    <p>{message}</p>
+    <div className="review-dialog-actions">
+      <Button onClick={onConfirm}>{confirm}</Button>
+      <Button variant="secondary" onClick={onClose}>취소</Button>
+    </div>
+  </div></div>;
+}
+
+/** 이사 완료로 넘어갈 때 최종 업체를 확정한다. 확정 API가 실패하면 확정됐다고 표시하지 않는다. */
+function FinalizeDialog({ candidates, onFinalize, onLater, onClose }: { candidates: DraftSummary[]; onFinalize: (draftId: string) => Promise<void>; onLater: () => void; onClose: () => void }) {
+  const [selected, setSelected] = useState(candidates[0]?.draft_id ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const single = candidates.length === 1 ? candidates[0] : null;
+  async function confirm() {
+    if (!selected || busy) return;
+    setBusy(true);
+    setError('');
+    try { await onFinalize(selected); }
+    catch (cause) { setError(draftErrorMessage(cause, '최종 업체를 확정하지 못했어요. 잠시 후 다시 시도해주세요.')); }
+    finally { setBusy(false); }
+  }
+  return <div className="review-dialog-backdrop" onClick={busy ? undefined : onClose}><div className="review-dialog review-pdf-dialog review-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="finalize-dialog-title" onClick={event => event.stopPropagation()}>
+    <h2 id="finalize-dialog-title">{single ? `${withRo(single.vendor_name)} 이사하셨나요?` : '어느 업체로 이사하셨나요?'}</h2>
+    <p>확정하면 이사 기록에 이 업체의 계약서 초안이 남고, 다른 업체로 바꿀 수 없어요.</p>
+    {!single && <div className="review-final-options" role="radiogroup" aria-label="최종 업체">
+      {candidates.map(candidate => <label key={candidate.draft_id} className={selected === candidate.draft_id ? 'selected' : ''}>
+        <input type="radio" name="final-draft" value={candidate.draft_id} checked={selected === candidate.draft_id} disabled={busy} onChange={() => setSelected(candidate.draft_id)} />
+        <strong>{candidate.vendor_name}</strong><span>{candidate.total.toLocaleString('ko-KR')}원</span>
+      </label>)}
+    </div>}
+    {error && <p className="review-dialog-error" role="alert">{error}</p>}
+    <div className="review-dialog-actions">
+      <Button disabled={busy || !selected} onClick={() => void confirm()}>{busy ? '확정하는 중...' : single ? `네, ${withRo(single.vendor_name)} 확정할게요` : '이 업체로 확정하기'}</Button>
+      <Button variant="secondary" disabled={busy} onClick={onLater}>나중에 정하기</Button>
+    </div>
+  </div></div>;
+}
+
 function EstimateConversation({ total, selected, pdfEnabled, onSelect, onPdf }: {
   total: number;
   selected: ReviewDraft['selectedMoveType'];
@@ -164,6 +207,12 @@ export function ChatPage() {
   const [offerError, setOfferError] = useState('');
   const [offerBusy, setOfferBusy] = useState(false);
   const [offerRetry, setOfferRetry] = useState(0);
+  const [drafts, setDrafts] = useState<DraftState | null>(null);
+  const [draftsError, setDraftsError] = useState('');
+  const [draftsRetry, setDraftsRetry] = useState(0);
+  const [switchConfirm, setSwitchConfirm] = useState<{ from: string; to: VendorOffer } | null>(null);
+  const [finalizeOpen, setFinalizeOpen] = useState(false);
+  const [contractBusy, setContractBusy] = useState(false);
   const [animatedReplyKey, setAnimatedReplyKey] = useState<string | null>(null);
   const [delayedStep, setDelayedStep] = useState<number | null>(null);
   const [moveSnapshot, setMoveSnapshot] = useState<MoveSnapshot | null>(null);
@@ -266,19 +315,62 @@ export function ChatPage() {
     } catch (cause) { setPdfNotice({ kind: 'error', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해주세요.' }); }
   }
 
-  async function onContractPdf() {
-    if (!move || !draft?.pdfDownloaded || !draft.selectedOfferId) {
+  // 받은 계약서 초안과 최종 업체는 서버 기준으로 복원한다(새로고침·다른 기기에서도 같게).
+  useEffect(() => {
+    if (!move || !ready || step < 7) return;
+    let active = true;
+    listContractDrafts(move.move_id, move.guest_token)
+      .then(list => { if (active) { setDrafts(toDraftState(list)); setDraftsError(''); } })
+      .catch(cause => { if (active) setDraftsError(draftErrorMessage(cause, '받은 계약서 초안 기록을 불러오지 못했어요.')); });
+    return () => { active = false; };
+  }, [move, ready, step, draftsRetry]);
+
+  const finalContract = finalDraft(drafts);
+
+  async function onContractPdf(confirmed = false) {
+    if (!move || contractBusy) return;
+    if (finalContract) {
+      setContractBusy(true);
+      try {
+        await downloadContractPdf(await getContractDraft(move.move_id, move.guest_token, finalContract.draft_id));
+        setContractNotice({ kind: 'success' });
+      } catch (cause) { setContractNotice({ kind: 'error', message: draftErrorMessage(cause, '계약서 초안을 내려받지 못했어요. 다시 시도해주세요.') }); }
+      finally { setContractBusy(false); }
+      return;
+    }
+    if (!draft?.pdfDownloaded || !draft.selectedOfferId) {
       setContractNotice({ kind: 'unavailable', message: '명세서를 받은 뒤 업체 제안을 선택하면 계약서 초안을 받을 수 있어요.' });
       return;
     }
     const offer = offerRequest?.offers.find(item => item.offer_id === draft.selectedOfferId);
     if (!offer || offer.status !== 'submitted') { setContractNotice({ kind: 'error', message: '선택한 업체 제안을 다시 확인해주세요.' }); return; }
     if (offer.stale) { setContractNotice({ kind: 'unavailable', message: '제안 후 이삿짐 목록이나 이사 조건이 바뀌었어요. 업체 제안을 다시 받아주세요.' }); return; }
+    const previous = otherOfferDraft(drafts, offer.offer_id);
+    if (previous && !confirmed) { setSwitchConfirm({ from: previous.vendor_name, to: offer }); return; }
+    setContractBusy(true);
     try {
       const contract = await createContractDraft(move.move_id, move.guest_token, offer.offer_id);
+      setDrafts(current => withDraft(current, contract, offer.vendor.name));
       await downloadContractPdf(contract);
       setContractNotice({ kind: 'success' });
-    } catch (cause) { setContractNotice({ kind: 'error', message: cause instanceof Error ? cause.message : '계약서 초안을 만들지 못했어요.' }); }
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) setDraftsRetry(value => value + 1);
+      setContractNotice({ kind: 'error', message: cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : cause instanceof Error ? cause.message : '계약서 초안을 만들지 못했어요.' });
+    } finally { setContractBusy(false); }
+  }
+
+  function onCompleteMove() {
+    // 받은 초안이 없거나 이미 확정했으면 확정할 것이 없으므로 바로 이사 기록으로 간다.
+    if (finalContract || !drafts?.drafts.length) { openHistoryFromChat(); return; }
+    setFinalizeOpen(true);
+  }
+
+  async function onFinalize(draftId: string) {
+    if (!move) return;
+    await finalizeContractDraft(move.move_id, move.guest_token, draftId);
+    setDrafts(current => current && { ...current, finalDraftId: draftId });
+    setFinalizeOpen(false);
+    openHistoryFromChat();
   }
 
   useEffect(() => {
@@ -553,26 +645,32 @@ export function ChatPage() {
         <p className="review-chat-intro">업체별 견적과 조건을 비교하고,<br />계약서 초안을 발급할 업체를 선택해 주세요.</p>
         <div className="review-offer-card"><strong>업체 목록</strong>
           {offerRequest.demo && <p className="review-local-note" role="status">아래 제안은 기능 확인을 위한 시연용 예시예요. 실제 업체 견적이 아닙니다.</p>}
-          {offerRequest.offers.map((offer: VendorOffer) => <button type="button" key={offer.offer_id} disabled={offer.status !== 'submitted' || offer.stale} className={`review-offer-option${draft.selectedOfferId === offer.offer_id ? ' selected' : ''}`} aria-pressed={draft.selectedOfferId === offer.offer_id} onClick={() => updateDraft(current => ({ ...current, selectedOfferId: offer.offer_id }))}>
+          {offerRequest.offers.map((offer: VendorOffer) => {
+            const chosen = finalContract ? finalContract.offer_id === offer.offer_id : draft.selectedOfferId === offer.offer_id;
+            const received = drafts?.drafts.some(item => item.offer_id === offer.offer_id);
+            return <button type="button" key={offer.offer_id} disabled={!!finalContract || offer.status !== 'submitted' || offer.stale} className={`review-offer-option${chosen ? ' selected' : ''}`} aria-pressed={chosen} onClick={() => updateDraft(current => ({ ...current, selectedOfferId: offer.offer_id }))}>
             <span><strong>{offer.vendor.name}</strong><b>{offer.amount.toLocaleString('ko-KR')}원</b></span>
-            <small>{offer.demo ? '시연용 제안 · ' : ''}{offer.status === 'withdrawn' ? '철회된 제안' : offer.status === 'expired' ? '유효 기한 종료' : offer.stale ? '목록 변경으로 재요청 필요' : offer.amount_type === 'estimate' ? '제안 금액 · 최종 금액 확정 전' : '확정 제안 금액'}</small>
+            <small>{offer.demo ? '시연용 제안 · ' : ''}{offer.status === 'withdrawn' ? '철회된 제안' : offer.status === 'expired' ? '유효 기한 종료' : offer.stale ? '목록 변경으로 재요청 필요' : offer.amount_type === 'estimate' ? '제안 금액 · 최종 금액 확정 전' : '확정 제안 금액'}{finalContract?.offer_id === offer.offer_id ? ' · 최종 선택' : received ? ' · 초안 받음' : ''}</small>
             <span className="review-offer-details">
               <strong>이사 유형</strong><span>{offer.move_type === 'general' ? '일반 이사' : offer.move_type === 'semi_pack' ? '반포장 이사' : '포장 이사'}</span>
               <strong>포함 작업</strong><span>{offer.included_work.join(' · ') || '확인 필요'}</span>
               <strong>직접 할 일</strong><span>{offer.customer_work.join(' · ') || '확인 필요'}</span>
               <strong>추가 확인</strong><span>{offer.extra_checks.join(' · ') || '없음'}</span>
             </span>
-          </button>)}
+          </button>;
+          })}
           <p>추후 분쟁에 대비할 수 있도록, 업체와 합의할 내용을 계약서 초안으로 정리해 보세요.</p>
         </div>
-        <Button aria-disabled={!offerRequest.offers.some(offer => offer.offer_id === draft.selectedOfferId && offer.status === 'submitted' && !offer.stale)} onClick={() => void onContractPdf()}>선택한 업체로 계약서 초안 받기</Button>
-        {!offerRequest.offers.some(offer => offer.status === 'submitted' && !offer.stale) && <Button variant="secondary" disabled={offerBusy} onClick={() => void onRequestOffers()}>업체 제안 다시 요청하기</Button>}
-        <button className="review-text-button" type="button" onClick={openHistoryFromChat}>나의 이사 기록에서 이사 완료하기↗︎</button>
+        {finalContract && <p className="review-local-note" role="status">{withRo(finalContract.vendor_name)} 이사하기로 확정했어요. 확정한 업체는 바꿀 수 없어요.</p>}
+        {draftsError && <p className="review-local-note" role="alert">{draftsError} <button type="button" onClick={() => { setDraftsError(''); setDraftsRetry(value => value + 1); }}>다시 확인하기</button></p>}
+        <Button disabled={contractBusy} aria-disabled={!finalContract && !offerRequest.offers.some(offer => offer.offer_id === draft.selectedOfferId && offer.status === 'submitted' && !offer.stale)} onClick={() => void onContractPdf()}>{contractBusy ? '계약서 초안 준비 중...' : finalContract ? '확정한 업체의 계약서 초안 받기' : '선택한 업체로 계약서 초안 받기'}</Button>
+        {!finalContract && !offerRequest.offers.some(offer => offer.status === 'submitted' && !offer.stale) && <Button variant="secondary" disabled={offerBusy} onClick={() => void onRequestOffers()}>업체 제안 다시 요청하기</Button>}
+        <button className="review-text-button" type="button" onClick={onCompleteMove}>나의 이사 기록에서 이사 완료하기↗︎</button>
         {chatExchange(7)}
       </section>}
     </div> : <ReviewGate loading={loading} error={error} hasMove={!!move} completed={analysis?.status === 'completed'} onRetry={retry} />}
     <div className="review-chat-bottom">
-      <ChatFooter canDownload={canDownload} onPdf={onPdf} result={step >= 5} onContract={() => void onContractPdf()} contractReady={step >= 7 && !!offerRequest?.offers.some(offer => offer.offer_id === draft?.selectedOfferId && offer.status === 'submitted' && !offer.stale)} />
+      <ChatFooter canDownload={canDownload} onPdf={onPdf} result={step >= 5} onContract={() => void onContractPdf()} contractReady={step >= 7 && (!!finalContract || !!offerRequest?.offers.some(offer => offer.offer_id === draft?.selectedOfferId && offer.status === 'submitted' && !offer.stale))} />
       {chatError && <p className="review-local-note" role="alert">{chatError} {chatError.includes('만료') && <button type="button" onClick={() => navigate(routes.login)}>로그인하기</button>}</p>}
       <form className="review-chat-input" onSubmit={send}>
         <input value={message} maxLength={1000} onChange={event => setMessage(event.target.value)} placeholder="수정할 내용을 알려주세요" aria-label="검토 내용" disabled={!ready || sending || !!draft?.pendingProposal} />
@@ -582,6 +680,13 @@ export function ChatPage() {
     </div>
     {pdfNotice !== null && <PdfNotice guest={!!move?.guest_token} notice={pdfNotice} onClose={() => setPdfNotice(null)} />}
     {contractNotice !== null && <ContractNotice notice={contractNotice} onClose={() => setContractNotice(null)} />}
+    {switchConfirm && <ConfirmDialog
+      title="새 계약서 초안을 만들까요?"
+      message={`${withRo(switchConfirm.from)} 받은 초안이 있어요. ${withRo(switchConfirm.to.vendor.name)} 새 초안을 만들까요? 이전 초안은 그대로 남아요.`}
+      confirm="새 초안 만들기"
+      onConfirm={() => { setSwitchConfirm(null); void onContractPdf(true); }}
+      onClose={() => setSwitchConfirm(null)} />}
+    {finalizeOpen && drafts && <FinalizeDialog candidates={latestDraftPerOffer(drafts)} onFinalize={onFinalize} onLater={() => { setFinalizeOpen(false); openHistoryFromChat(); }} onClose={() => setFinalizeOpen(false)} />}
   </main>;
 }
 
