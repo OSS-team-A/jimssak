@@ -85,3 +85,24 @@ export const createContractDraft = (moveId: string, guestToken: string, offerId:
 
 export const getContractDraft = (moveId: string, guestToken: string, draftId: string) =>
   apiRequest<ContractDraft>(`${path(moveId)}/contract-drafts/${encodeURIComponent(draftId)}`, { headers: auth(guestToken) });
+
+/** 받은 계약서 초안 목록과 최종 업체 확정 (백엔드 #145, PR #146). */
+export type ContractDraftSummary = {
+  draft_id: string;
+  version: number;
+  status: ContractDraft['status'];
+  offer_id: string;
+  vendor_name: string | null;
+  total: number;
+  created_at: string;
+};
+
+export type ContractDraftList = { drafts: ContractDraftSummary[]; final_draft_id: string | null };
+
+export const listContractDrafts = (moveId: string, guestToken: string) =>
+  apiRequest<ContractDraftList>(`${path(moveId)}/contract-drafts`, { headers: auth(guestToken) });
+
+export const finalizeContractDraft = (moveId: string, guestToken: string, draftId: string) =>
+  apiRequest<ContractDraft>(`${path(moveId)}/contract-drafts/${encodeURIComponent(draftId)}/finalize`, {
+    method: 'POST', headers: auth(guestToken),
+  });

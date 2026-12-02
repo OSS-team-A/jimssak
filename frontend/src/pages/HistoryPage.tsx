@@ -7,6 +7,9 @@ import { getMove, listAllMoves } from '../api/moves';
 import { ApiError } from '../api/client';
 import type { MoveSummary } from '../types/move';
 import { moveDate, shortPlace } from '../features/historyAdapter';
+import { getContractDraft, listContractDrafts } from '../api/offers';
+import { draftErrorMessage, finalDraft, toDraftState, type DraftState } from '../features/contractDrafts';
+import { downloadContractPdf } from '../features/contractPdf';
 import closeIcon from '../assets/history-close.svg';
 import chatAvatar from '../assets/chat-avatar.svg';
 import listIcon from '../assets/chat-list.svg';
@@ -101,6 +104,30 @@ export function HistoryDetailPage() {
   const [error, setError] = useState(!moveId ? '이사 기록을 찾을 수 없어요.' : '');
   const [notice, setNotice] = useState<'review' | 'pdf' | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const [drafts, setDrafts] = useState<DraftState | null>(null);
+  const [draftsError, setDraftsError] = useState('');
+  const [contractBusy, setContractBusy] = useState(false);
+  const [contractError, setContractError] = useState('');
+  useEffect(() => {
+    if (!moveId) return;
+    let active = true;
+    setDraftsError('');
+    listContractDrafts(moveId, '')
+      .then(list => { if (active) setDrafts(toDraftState(list)); })
+      .catch(cause => { if (active) setDraftsError(draftErrorMessage(cause, '계약서 초안 기록을 불러오지 못했어요.')); });
+    return () => { active = false; };
+  }, [moveId, retryKey]);
+  const finalContract = finalDraft(drafts);
+
+  async function downloadFinalContract() {
+    if (!moveId || !finalContract || contractBusy) return;
+    setContractBusy(true);
+    setContractError('');
+    try { await downloadContractPdf(await getContractDraft(moveId, '', finalContract.draft_id)); }
+    catch (cause) { setContractError(draftErrorMessage(cause, '계약서 초안을 내려받지 못했어요. 다시 시도해주세요.')); }
+    finally { setContractBusy(false); }
+  }
+
   useEffect(() => {
     if (!moveId) return;
     let active = true;
@@ -131,6 +158,13 @@ export function HistoryDetailPage() {
         <h1>{stage === 'after_move' ? '이사는 잘 마치셨나요?' : stage === 'comparing' ? '물품을 함께 확인해요' : '이사 기록을 확인해요'}</h1>
         <p>{stage === 'after_move' ? <>이사 후 방을 촬영하면 이사 전에 찍어둔 영상과<br />비교해드려요. 상태가 달라 보이거나<br />영상에서 찾지 못한 물품을 알려드릴게요.<br />결과를 보고 직접 확인할 수 있어요.</> : stage === 'comparing' ? '이사 전후 물품의 상태를 검토해 주세요.' : '확인한 물품과 이사 기록을 다시 살펴볼 수 있어요.'}</p>
         <Button onClick={() => { if (stage === 'after_move') openAfterCapture(); else if (stage === 'preparing') navigate(routes.chat); else if (stage === 'comparing') navigate(routes.afterChat); else navigate(routes.afterReview); }}>{stage === 'after_move' ? '이사 후 물품 확인하기' : copy[stage].button}</Button>
+        {finalContract ? <div className="review-example history-final-vendor">
+          <strong>최종 선택한 업체</strong>
+          <p>{finalContract.vendor_name} · {finalContract.total.toLocaleString('ko-KR')}원</p>
+          <button className="review-text-button" type="button" disabled={contractBusy} onClick={() => void downloadFinalContract()}>{contractBusy ? '계약서 초안 준비 중...' : '계약서 초안 받기'}</button>
+          {contractError && <p className="review-local-note" role="alert">{contractError}</p>}
+        </div> : drafts?.drafts.length ? <p className="review-local-note history-final-vendor" role="status">아직 최종 업체를 정하지 않았어요. 채팅의 ‘나의 이사 기록에서 이사 완료하기’에서 정할 수 있어요.</p> : null}
+        {draftsError && <p className="review-local-note history-final-vendor" role="alert">{draftsError} <button type="button" onClick={() => setRetryKey(key => key + 1)}>다시 시도하기</button></p>}
       </>}
     </div>
     <div className="review-chat-bottom history-detail-bottom">
