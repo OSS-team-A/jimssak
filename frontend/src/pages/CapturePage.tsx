@@ -254,7 +254,7 @@ export function CapturePage() {
       <div className="capture-review-content">
         <h1>촬영한 영상을 확인해주세요</h1>
         <p>가구와 가려진 공간이 빠짐없이 담겼는지 확인해주세요.</p>
-        {reviewUrl ? <video src={reviewUrl} controls playsInline preload="metadata" aria-label="촬영한 영상" /> : <div className="capture-review-placeholder" role="img" aria-label="영상 미리보기" />}
+        {reviewUrl ? <video src={`${reviewUrl}#t=0.001`} controls playsInline muted preload="auto" aria-label="촬영한 영상" /> : <div className="capture-review-placeholder" role="img" aria-label="영상 미리보기" />}
         <div className="capture-review-note">촬영한 영상을 확인하고 영상을 다시 업로드할 수 있어요.</div>
         {error && <p role="alert" className="capture-review-error">{error}</p>}
       </div>

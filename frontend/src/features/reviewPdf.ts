@@ -140,17 +140,20 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
   const moveType = { standard: '일반 이사', semi: '반포장 이사', full: '포장 이사' }[draft.selectedMoveType];
   const schedule = record?.data.schedule.value;
   const date = schedule ? `${schedule.move_date} · ${schedule.start_time.slice(0, 5)}` : '입력되지 않음';
-  const pages: Uint8Array[] = [];
-  const pageCount = Math.max(1, Math.ceil(entries.length / 9));
-  for (let page = 0; page < pageCount; page++) {
+  // 물품이 9개를 넘으면 물품 표 아래로 줄을 이어 쓰고 그만큼 페이지를 길게 만든다(2쪽에 1~3번 항목을 다시 그리지 않는다).
+  let image = new Uint8Array();
+  const pageHeight = H + Math.max(0, entries.length - 9) * 26;
+  // 모바일 Safari 캔버스 한도(약 1,600만 화소)를 넘지 않도록, 물품이 아주 많으면 배율을 낮춘다.
+  const scale = Math.min(PDF_SCALE, Math.sqrt(16_000_000 / (W * pageHeight)));
+  {
     const canvas = document.createElement('canvas');
-    canvas.width = W * PDF_SCALE;
-    canvas.height = H * PDF_SCALE;
+    canvas.width = Math.round(W * scale);
+    canvas.height = Math.round(pageHeight * scale);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('PDF 문서를 만들 수 없어요.');
-    ctx.scale(PDF_SCALE, PDF_SCALE);
+    ctx.scale(scale, scale);
     ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, W, pageHeight);
     drawPdfLogo(ctx, logo, 40, 32, 40, 20);
     roundRect(ctx, 421, 35, 50, 18, 9, mint);
     text(ctx, '확인 완료', 428, 47, 8, 600);
@@ -182,11 +185,11 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
     const headers = ['No.', '공간', '물품', '수량', '예상 크기(cm)', '예상 무게', '분리 여부', '특이사항'];
     let x = 40;
     headers.forEach((header, index) => { cell(ctx, header, x, 299, widths[index], 26, true); ctx.fillStyle = mint; ctx.fillRect(x + 1, 300, widths[index] - 2, 24); text(ctx, header, x + 5, 316, 7.5, 600); x += widths[index]; });
-    const pageEntries = entries.slice(page * 9, (page + 1) * 9);
+    const pageEntries = entries;
     pageEntries.forEach((entry, index) => {
       const y = 325 + index * 26;
       let left = 40;
-      [String(page * 9 + index + 1), '미분류', entry.label, `${entry.quantity}개`, entry.size, entry.weight, entry.disassembly, entry.note].forEach((value, column) => {
+      [String(index + 1), '미분류', entry.label, `${entry.quantity}개`, entry.size, entry.weight, entry.disassembly, entry.note].forEach((value, column) => {
         cell(ctx, value, left, y, widths[column], 26);
         left += widths[column];
       });
@@ -220,12 +223,12 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
     }
     lines.slice(0, 3).forEach((lineText, index) => text(ctx, lineText, 117, memoY + 14 + index * 13, 8));
     text(ctx, '크기와 무게는 촬영 영상으로 분석한 추정값이에요. 실제 작업 조건과 최종 비용은 이사업체와 확인해주세요.', 42, memoY + 62, 7.5);
-    text(ctx, '짐싹 · 촬영으로 정리하는 이사 준비', 40, 815, 7);
-    text(ctx, `${page + 1} / ${pageCount}`, 530, 815, 7);
+    text(ctx, '짐싹 · 촬영으로 정리하는 이사 준비', 40, pageHeight - 27, 7);
+    text(ctx, '1 / 1', 530, pageHeight - 27, 7);
     const binary = atob(canvas.toDataURL('image/jpeg', .92).split(',')[1]);
-    pages.push(Uint8Array.from(binary, char => char.charCodeAt(0)));
+    image = Uint8Array.from(binary, char => char.charCodeAt(0));
   }
-  const url = URL.createObjectURL(encodePdf(pages));
+  const url = URL.createObjectURL(encodePdf([image], [pageHeight], [scale]));
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = `짐싹_이삿짐_명세서_${moveId.slice(0, 8)}.pdf`;
