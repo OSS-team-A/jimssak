@@ -35,7 +35,7 @@ const questions = [
   { title: '이사할 때 알아두면 좋을 점이 있나요?', description: '무거운 물품이나 트럭 진입 제한, 짐을 빼는 날과 받는 날이 다른 경우를 알려주세요.', example: '“침대가 돌침대예요. 짐을 빼고 이틀 뒤에 받아야 해요.”', skip: '특이사항 없어요' },
 ];
 const demoNotice = '서버에서 제공한 예시 목록이에요. 실제 촬영한 물품과 다를 수 있어요.';
-type PdfNoticeState = { kind: 'success' | 'error' | 'unavailable'; message?: string };
+export type PdfNoticeState = { kind: 'success' | 'error' | 'unavailable'; message?: string };
 
 function pdfUnavailableReason(ready: boolean, demo: boolean, inventory: Inventory | null, total: number, selected: ReviewDraft['selectedMoveType'] | undefined, estimateStep: boolean) {
   if (!ready) return '영상 분석 결과와 이삿짐 목록이 준비되면 명세서를 받을 수 있어요.';

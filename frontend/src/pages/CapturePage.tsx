@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createMove, getMove, uploadAfterMoveVideo, uploadMoveVideo } from '../api/moves';
 import { ApiError } from '../api/client';
-import { navigate, routes } from '../app/routes';
+import { navigate, openAfterAnalysis, routes } from '../app/routes';
 import { BrandHeader } from '../components/common/BrandHeader';
 import { Button } from '../components/common/Button';
 import mascot from '../assets/capture-mascot-prep.png';
@@ -131,7 +131,7 @@ export function CapturePage() {
       sessionStorage.setItem(move.guest_token ? 'jimssak-guest-move' : 'jimssak-member-move', JSON.stringify(move));
       setUploaded(true);
       showReview(file);
-      if (continueAfterUpload && afterMove) navigate(routes.afterReview);
+      if (continueAfterUpload && afterMove) openAfterAnalysis();
     } catch (cause) {
       if (cause instanceof ApiError) {
         setError(cause.status === 413 ? '영상 용량이 너무 커요. 짧게 다시 촬영해주세요.'
@@ -153,7 +153,7 @@ export function CapturePage() {
   async function continueFromReview() {
     if (!reviewFile || uploading) return;
     if (uploaded) {
-      if (afterMove) navigate(routes.afterReview);
+      if (afterMove) openAfterAnalysis();
       else navigate(routes.moveInfo);
       return;
     }

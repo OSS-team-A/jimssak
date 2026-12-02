@@ -24,3 +24,8 @@ export const getComparison = (moveId: string, guestToken: string) => apiRequest<
 export const checkComparisonItem = (moveId: string, guestToken: string, comparisonId: string, itemId: string, userCheck: 'confirmed' | 'not_found') => apiRequest<Comparison>(`${path(moveId)}/items/${encodeURIComponent(itemId)}`, { method: 'PATCH', headers: headers(guestToken), body: JSON.stringify({ comparison_id: comparisonId, user_check: userCheck }) });
 export const completeComparison = (moveId: string, guestToken: string, comparisonId: string) => apiRequest<Comparison>(`${path(moveId)}/complete`, { method: 'POST', headers: headers(guestToken), body: JSON.stringify({ comparison_id: comparisonId }) });
 export const retryComparison = (moveId: string, guestToken: string, comparisonId: string) => apiRequest<Comparison>(`${path(moveId)}/retry`, { method: 'POST', headers: headers(guestToken), body: JSON.stringify({ comparison_id: comparisonId }) });
+
+/** SC-16 채팅으로 확인 답 제안 받기. checks가 비어 있으면 질문·안내만 보여준다. */
+export type ComparisonChatReply = { message: string; checks: { item_id: string; user_check: 'confirmed' | 'not_found' }[]; comparison_id: string };
+export const sendComparisonChat = (moveId: string, guestToken: string, comparisonId: string, message: string, history: { role: 'user' | 'assistant'; content: string }[]) =>
+  apiRequest<ComparisonChatReply>(`${path(moveId)}/chat`, { method: 'POST', headers: headers(guestToken), body: JSON.stringify({ comparison_id: comparisonId, message, history: history.slice(-8) }) });
