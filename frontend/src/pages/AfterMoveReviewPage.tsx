@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { navigate, routes } from '../app/routes';
+import { closeAfterList, navigate, openAfterAnalysis, routes } from '../app/routes';
+import { markAfterListChecked } from '../features/afterChat';
 import { Button } from '../components/common/Button';
 import { ApiError } from '../api/client';
-import { checkComparisonItem, completeComparison, getComparison, retryComparison, type Comparison } from '../api/comparison';
+import { checkComparisonItem, getComparison, retryComparison, type Comparison } from '../api/comparison';
 import { getInventory } from '../api/moves';
 import { AnalysisPhoto } from '../components/common/AnalysisPhoto';
 import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
@@ -34,7 +35,6 @@ export function AfterMoveReviewPage() {
   useEffect(() => {
     if (!move) return;
     let active = true;
-    let timer: number | undefined;
     const load = async () => {
       try {
         const [result, listed] = await Promise.all([getComparison(move.move_id, move.guest_token), getInventory(move.move_id, move.guest_token)]);
@@ -42,13 +42,14 @@ export function AfterMoveReviewPage() {
         setComparison(result);
         setInventory(listed);
         setError('');
-        if (result.status === 'queued' || result.status === 'running') timer = window.setTimeout(load, 2500);
+        // 비교 중이거나 실패했으면 분석 대기·실패 화면(SC-15D·F)에서 안내한다.
+        if (result.status !== 'completed') { openAfterAnalysis(); return; }
       } catch (cause) {
         if (active) setError(cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : '이사 후 목록을 불러오지 못했어요.');
       } finally { if (active) setLoading(false); }
     };
     void load();
-    return () => { active = false; window.clearTimeout(timer); };
+    return () => { active = false; };
   }, [move, retryKey]);
 
   async function saveCheck(itemId: string, answer: 'confirmed' | 'not_found') {
@@ -59,12 +60,12 @@ export function AfterMoveReviewPage() {
     finally { setSaving(false); }
   }
 
-  async function finish() {
-    if (!move || !comparison?.comparison_id || saving) return;
-    setSaving(true);
-    try { setComparison(await completeComparison(move.move_id, move.guest_token, comparison.comparison_id)); navigate(routes.history); }
-    catch { setError('검토를 마치지 못했어요. 다시 시도해 주세요.'); }
-    finally { setSaving(false); }
+  // 목록을 확인했으면 SC-16 채팅으로 돌아가 "물품은 직접 확인해보셨나요?" 단계를 이어간다. 검토 마치기는 채팅에서 한다.
+  function finish() {
+    if (!move || !comparison?.comparison_id) return;
+    markAfterListChecked(move.move_id, comparison.comparison_id);
+    if (window.history.state?.afterChatReturn) window.history.back();
+    else navigate(routes.afterChat);
   }
 
   async function retry() {
@@ -80,7 +81,7 @@ export function AfterMoveReviewPage() {
   const notesById = new Map(inventory?.items.map(item => [item.item_id, item.notes] as const) ?? []);
   const ready = comparison?.status === 'completed';
   return <main className="app-page review-inventory-page after-review-list">
-    <header className="sub-header"><strong>이삿짐 목록</strong><button type="button" onClick={() => navigate(routes.history)} aria-label="닫기"><img src={closeIcon} alt="" /></button></header>
+    <header className="sub-header"><strong>이삿짐 목록</strong><button type="button" onClick={closeAfterList} aria-label="닫기"><img src={closeIcon} alt="" /></button></header>
     {ready ? <div className="review-inventory-body">
       <div className="review-inventory-heading"><h1>이삿짐 목록</h1><span className={comparison.summary.needs_attention ? 'after-badge-concern' : 'after-badge-normal'}>{comparison.summary.needs_attention ? '확인 필요' : '이상 없음'}</span></div>
       <p>이사 전 목록과 이사 후 영상을 비교했어요.<br />확인이 필요한 물품을 직접 확인해 주세요.</p>
@@ -114,7 +115,7 @@ export function AfterMoveReviewPage() {
       <div className="review-inventory-total"><strong>합계</strong><strong>{total}개</strong></div>
       {items.length === 0 && <p>비교할 물품이 없어요.</p>}
       {error && <p role="alert">{error} <button type="button" onClick={() => setRetryKey(key => key + 1)}>다시 불러오기</button></p>}
-      {!comparison.reviewed_at && <Button onClick={() => void finish()} disabled={saving}>확인했어요</Button>}
+      {!comparison.reviewed_at && <Button onClick={finish} disabled={saving}>확인했어요</Button>}
     </div> : <div className="review-gate"><p>{error || (loading ? '이사 후 목록을 불러오고 있어요.' : comparison?.status === 'failed' ? comparison.error?.message || '이사 후 영상 비교에 실패했어요.' : comparison?.status === 'queued' || comparison?.status === 'running' ? '이사 후 영상을 비교하고 있어요.' : '이사 후 영상 비교 결과가 아직 없어요.')}</p>
       {!loading && <Button variant="secondary" onClick={() => error.includes('만료') ? navigate(routes.login) : comparison?.status === 'failed' && comparison.error?.retryable ? void retry() : setRetryKey(key => key + 1)}>{error.includes('만료') ? '로그인하기' : comparison?.status === 'failed' && comparison.error?.retryable ? '다시 분석하기' : '다시 확인하기'}</Button>}
     </div>}
