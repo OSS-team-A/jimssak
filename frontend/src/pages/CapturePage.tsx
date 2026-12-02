@@ -183,7 +183,11 @@ export function CapturePage() {
         setRecording(false);
         if (cancelledRef.current) return;
         if (!chunksRef.current.length) { setError('촬영된 영상이 없어요. 다시 시도해주세요.'); return; }
-        void upload(new File(chunksRef.current, 'room-video.mp4', { type: 'video/mp4' }));
+        const recorded = new File(chunksRef.current, 'room-video.mp4', { type: 'video/mp4' });
+        // 이사 후 촬영은 바로 촬영 검토(SC-15C)로 넘어가고, "이 영상으로 분석 시작하기"를 눌러야 올려 비교를 시작한다.
+        // 먼저 올리면 사용자가 영상을 확인하기도 전에 비교가 시작되고, 다시 찍으면 그 비교를 버리게 된다.
+        if (afterMove) { setUploaded(false); showReview(recorded); return; }
+        void upload(recorded);
       };
       recorder.start();
       setRecording(true);
