@@ -86,16 +86,13 @@ export const createContractDraft = (moveId: string, guestToken: string, offerId:
 export const getContractDraft = (moveId: string, guestToken: string, draftId: string) =>
   apiRequest<ContractDraft>(`${path(moveId)}/contract-drafts/${encodeURIComponent(draftId)}`, { headers: auth(guestToken) });
 
-/*
- * 아래 두 API는 #142에서 가정한 백엔드 계약이다. 서버에 아직 없으므로 호출하면 실패(목록 405, 확정 404)하며,
- * 화면은 실패를 그대로 안내하고 확정됐다고 표시하지 않는다.
- */
+/** 받은 계약서 초안 목록과 최종 업체 확정 (백엔드 #145, PR #146). */
 export type ContractDraftSummary = {
   draft_id: string;
   version: number;
   status: ContractDraft['status'];
   offer_id: string;
-  vendor_name: string;
+  vendor_name: string | null;
   total: number;
   created_at: string;
 };

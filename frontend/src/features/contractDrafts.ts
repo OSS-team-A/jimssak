@@ -1,11 +1,17 @@
 import { ApiError } from '../api/client';
 import type { ContractDraft, ContractDraftList, ContractDraftSummary } from '../api/offers';
 
+/** 화면에서 쓰는 초안 요약. 서버가 업체 이름을 비워 보내면(null) 대체 문구를 넣는다. */
+export type DraftSummary = Omit<ContractDraftSummary, 'vendor_name'> & { vendor_name: string };
+const UNKNOWN_VENDOR = '이름 미확인 업체';
+
 /** 서버의 초안 목록을 화면에서 쓰기 좋은 모양으로 바꾼다. 초안은 최근 것이 먼저 오도록 정렬한다. */
-export type DraftState = { drafts: ContractDraftSummary[]; finalDraftId: string | null };
+export type DraftState = { drafts: DraftSummary[]; finalDraftId: string | null };
 
 export const toDraftState = (list: ContractDraftList): DraftState => ({
-  drafts: [...list.drafts].sort((a, b) => b.created_at.localeCompare(a.created_at)),
+  drafts: list.drafts
+    .map(draft => ({ ...draft, vendor_name: draft.vendor_name ?? UNKNOWN_VENDOR }))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at)),
   finalDraftId: list.final_draft_id,
 });
 
@@ -26,7 +32,7 @@ export const withDraft = (state: DraftState | null, contract: ContractDraft, ven
   finalDraftId: state?.finalDraftId ?? null,
   drafts: [{
     draft_id: contract.draft_id, version: contract.version, status: contract.status, offer_id: contract.offer_id,
-    vendor_name: contract.vendor.name ?? vendorName, total: contract.charges.total, created_at: contract.created_at,
+    vendor_name: contract.vendor.name ?? (vendorName || UNKNOWN_VENDOR), total: contract.charges.total, created_at: contract.created_at,
   }, ...(state?.drafts ?? []).filter(draft => draft.draft_id !== contract.draft_id)],
 });
 

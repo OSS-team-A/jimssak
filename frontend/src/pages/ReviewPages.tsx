@@ -13,8 +13,8 @@ import { navigateReview, useReview, type ReviewDraft } from '../features/review'
 import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
 import { downloadReviewPdf } from '../features/reviewPdf';
 import { downloadContractPdf } from '../features/contractPdf';
-import { createContractDraft, finalizeContractDraft, getContractDraft, getOfferRequest, listContractDrafts, listOffers, requestOffers, type ContractDraftSummary, type OfferRequest, type VendorOffer } from '../api/offers';
-import { draftErrorMessage, finalDraft, latestDraftPerOffer, otherOfferDraft, toDraftState, withDraft, withRo, type DraftState } from '../features/contractDrafts';
+import { createContractDraft, finalizeContractDraft, getContractDraft, getOfferRequest, listContractDrafts, listOffers, requestOffers, type OfferRequest, type VendorOffer } from '../api/offers';
+import { draftErrorMessage, finalDraft, latestDraftPerOffer, otherOfferDraft, toDraftState, withDraft, withRo, type DraftState, type DraftSummary } from '../features/contractDrafts';
 import { nextMoveCondition, placeForConditionPatch, type ConditionAnswer } from '../features/moveConditionAdapter';
 import type { Inventory, MoveSnapshot } from '../types/move';
 import chatAvatar from '../assets/chat-avatar.svg';
@@ -111,7 +111,7 @@ function ConfirmDialog({ title, message, confirm, onConfirm, onClose }: { title:
 }
 
 /** 이사 완료로 넘어갈 때 최종 업체를 확정한다. 확정 API가 실패하면 확정됐다고 표시하지 않는다. */
-function FinalizeDialog({ candidates, onFinalize, onLater, onClose }: { candidates: ContractDraftSummary[]; onFinalize: (draftId: string) => Promise<void>; onLater: () => void; onClose: () => void }) {
+function FinalizeDialog({ candidates, onFinalize, onLater, onClose }: { candidates: DraftSummary[]; onFinalize: (draftId: string) => Promise<void>; onLater: () => void; onClose: () => void }) {
   const [selected, setSelected] = useState(candidates[0]?.draft_id ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
