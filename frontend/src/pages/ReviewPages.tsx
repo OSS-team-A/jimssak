@@ -23,6 +23,7 @@ import sendIcon from '../assets/chat-send.svg';
 import downloadIcon from '../assets/chat-download.svg';
 import activeDownloadIcon from '../assets/chat-download-active.svg';
 import contractIcon from '../assets/chat-contract.svg';
+import contractDisabledIcon from '../assets/chat-contract-disabled.svg';
 import chevronIcon from '../assets/chat-chevron.svg';
 import rowChevronIcon from '../assets/chat-row-chevron.svg';
 import inventoryCloseIcon from '../assets/inventory-close.svg';
@@ -77,7 +78,7 @@ export function ChatFooter({ canDownload, onPdf, onInventory, onContract, contra
     <div className="review-footer-tabs">
       <button type="button" className="review-footer-inventory" onClick={onInventory ?? (() => navigateReview(routes.inventory))}><img src={listIcon} alt="" />이삿짐 목록 보러가기</button>
       <button type="button" className={canDownload ? 'review-pdf-ready' : ''} onClick={onPdf} aria-disabled={!canDownload}><img src={canDownload ? activeDownloadIcon : downloadIcon} alt="" />이삿짐 명세서 PDF 받기</button>
-      <button type="button" className={contractReady ? 'review-contract-ready' : ''} onClick={onContract} aria-disabled={!contractReady}><img src={contractIcon} className="review-contract-icon" alt="" />업체 계약서 초안 받기</button>
+      <button type="button" className={contractReady ? 'review-contract-ready' : ''} onClick={onContract} aria-disabled={!contractReady}>{contractReady ? <img src={contractIcon} className="review-contract-icon" alt="" /> : <img src={contractDisabledIcon} className="review-contract-icon--disabled" alt="" />}업체 계약서 초안 받기</button>
     </div>
   </div>;
 }
@@ -291,7 +292,8 @@ export function ChatPage() {
         setMoveSnapshot(patched);
       }
       updateDraft(current => ({ ...current, conditionAnswers: [...(current.conditionAnswers ?? []), answer] }));
-      setAnimatedReplyKey(`condition-${side}-${field}`);
+      // 답하면 다음 질문(또는 견적 비교 안내)이 화면 위쪽에 오도록 그 위치로 스크롤한다.
+      setAnimatedReplyKey(`condition-prompt-${(draft.conditionAnswers?.length ?? 0) + 1}`);
       setConditionError('');
       setMessage('');
     } catch (cause) {
@@ -390,7 +392,7 @@ export function ChatPage() {
       hasScrolledRef.current = true;
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, step, pendingText, draft?.chatMessages.length, draft?.notes.length]);
+  }, [ready, step, pendingText, draft?.chatMessages.length, draft?.notes.length, draft?.conditionAnswers?.length]);
 
   async function next() {
     updateDraft(current => ({
@@ -589,7 +591,7 @@ export function ChatPage() {
         </section>;
       })}
       {step === 4 && <section className={`review-chat-turn${delayedStep === 4 ? ' review-chat-turn--delayed' : ''}`} data-chat-step="4">
-        {(draft.conditionAnswers ?? []).map((answer, index) => <div key={`condition-answer-${index}`}>
+        {(draft.conditionAnswers ?? []).map((answer, index) => <div className="review-condition-answer" key={`condition-answer-${index}`}>
           <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
           <p className="review-chat-intro">{answer.side === 'origin' ? '출발지' : '도착지'}에 {answer.field === 'elevator' ? '엘리베이터가 있나요?' : '사다리차를 이용할까요?'}</p>
           <div className="review-user-bubble">
@@ -600,8 +602,10 @@ export function ChatPage() {
           // 채팅을 주고받은 뒤에는 위의 질문에서 버튼을 빼고, 대화 아래에서 같은 질문을 다시 묻는다.
           const step4Messages = draft.chatMessages.filter(entry => entry.step === 4);
           const reask = step4Messages.at(-1)?.role === 'assistant' && !draft.pendingProposal && !sending && !awaitingAnswer(4);
+          // 스크롤 기준점: 조건에 답할 때마다 바뀌는 키로 다음 질문의 프로필을 찾는다.
+          const promptKey = `condition-prompt-${draft.conditionAnswers?.length ?? 0}`;
           const prompt = (actions: boolean) => condition ? <>
-            <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+            <div className="review-avatar" data-reply-key={actions ? promptKey : undefined}><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
             <h1>{condition.side === 'origin' ? '출발지' : '도착지'}에 {condition.field === 'elevator' ? '엘리베이터가 있나요?' : '사다리차를 이용할까요?'}</h1>
             <p className="review-chat-intro">{condition.field === 'elevator' ? '건물 정보를 확인하지 못했어요. 실제 승강기 유무를 알려주세요.' : '이사할 때 사다리차를 이용할지 알려주세요.'}</p>
             {actions && <div className="review-chat-choices">
@@ -611,7 +615,7 @@ export function ChatPage() {
               ).map(([value, label]) => <button type="button" key={value} disabled={conditionBusy} onClick={() => void answerCondition(value)}>{label}</button>)}
             </div>}
           </> : <>
-            <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
+            <div className="review-avatar" data-reply-key={actions ? promptKey : undefined}><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
             <h1>이 내용으로 견적을 비교할까요?</h1>
             <p className="review-chat-intro">확인한 이삿짐과 이사 조건을 바탕으로 이사 유형별 예상 비용을 비교해요. 실제 견적은 업체와 상담할 때 확인해주세요.</p>
             {actions && <Button disabled={sending || !!draft.pendingProposal || !moveSnapshot || !!conditionError} onClick={() => { void confirmList().then(saved => { if (saved) updateDraft(current => ({ ...current, step: 5 })); }); }}>예상 비용 비교하기</Button>}

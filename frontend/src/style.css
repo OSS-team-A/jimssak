@@ -337,6 +337,8 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .review-summary-count { width: 100%; padding-top: 12px; border-top: 1px solid #e8ebee; color: #8b95a1; font-size: 12px; }
 .review-chat-turn > .button, .review-chat-reask > .button { margin-top: 14px; }
 .review-chat-turn > .review-user-bubble { margin-top: 14px; }
+/* 이사 조건 질문(엘리베이터·사다리차)과 내 답 말풍선 사이를 띄운다. */
+.review-condition-answer .review-user-bubble { margin-top: 18px; }
 .review-example { margin-top: 18px; padding: 16px; border-radius: 20px; background: #f7f8fa; }
 .review-example strong { color: #00a58d; font-size: 13px; }
 .review-example p { margin-top: 8px; color: #333d4b; font-size: 15px; line-height: 23px; }
@@ -356,7 +358,8 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .review-chat-footer .review-footer-tabs button:not(.review-footer-inventory) { padding: 8px 8px 8px 9px; font-weight: 400; }
 .review-footer-tabs button.review-pdf-ready { color: #fb7100; }
 .review-footer-tabs button.review-contract-ready { color: #11b981; }
-.review-footer-tabs button:not(.review-contract-ready) .review-contract-icon { filter: grayscale(1); }
+/* Figma 비활성 상태: 18px 칸 안에 회색 문서 아이콘(여백 8.33% / 14.58%). */
+.review-footer-tabs .review-contract-icon--disabled { width: 18px; height: 18px; padding: 1.5px 2.625px; object-fit: contain; }
 .review-footer-tabs button:disabled { opacity: 1; cursor: not-allowed; }
 .review-footer-tabs button[aria-disabled="true"] { cursor: help; }
 .review-footer-tabs img { display: block; flex: none; }
