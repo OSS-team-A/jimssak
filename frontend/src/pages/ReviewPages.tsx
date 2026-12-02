@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BrandHeader } from '../components/common/BrandHeader';
 import { Button } from '../components/common/Button';
 import { InventoryDeleteDialog } from '../components/common/InventoryDeleteDialog';
-import { getAnalysisPhoto, getMove, updateMove } from '../api/moves';
+import { getMove, updateMove } from '../api/moves';
+import { AnalysisPhoto } from '../components/common/AnalysisPhoto';
 import { applyMoveChat, sendMoveChat, type ChatReply } from '../api/chat';
 import { createMoveEstimate, type EstimateCards, type MoveEstimate } from '../api/estimates';
 import { hasSession } from '../api/auth';
@@ -49,21 +50,6 @@ const hasSizeInMessage = (message: string) => /\d+(?:\.\d+)?\s*(?:mm|cm|인치|i
 const isAddOnlyProposal = (reply: ChatReply) => Boolean(reply.proposal_id && reply.summary.length)
   && reply.summary.every(line => /^.+\s\d+개 추가(?:\s*·.*)?$/.test(line));
 
-function InventoryPhoto({ path, label, guestToken }: { path: string | null; label: string; guestToken: string }) {
-  const [src, setSrc] = useState('');
-  useEffect(() => {
-    if (!path) return;
-    let active = true;
-    let objectUrl = '';
-    void getAnalysisPhoto(path, guestToken).then(blob => {
-      if (!active) return;
-      objectUrl = URL.createObjectURL(blob);
-      setSrc(objectUrl);
-    }).catch(() => { if (active) setSrc(''); });
-    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [path, guestToken]);
-  return <div className="review-inventory-photo">{src && <img src={src} alt={`${label} 분석 사진`} />}</div>;
-}
 
 function ReviewGate({ loading, error, hasMove, completed, onRetry }: { loading: boolean; error: string; hasMove: boolean; completed: boolean; onRetry: () => void }) {
   return <div className="review-gate">
@@ -559,6 +545,11 @@ export function InventoryPage() {
   const { move, analysis, draft, loading, error, items, added, total, changeQuantity, removeItem, retry } = useReview();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [openedItems, setOpenedItems] = useState<Set<string>>(() => new Set());
+  // 수량 조절(Numeric spinner)을 뺀 행 어디를 눌러도 상세를 여닫는다.
+  const toggleItem = (itemId: string) => {
+    setOpenedItems(current => current.has(itemId) ? current : new Set(current).add(itemId));
+    setExpanded(current => current === itemId ? null : itemId);
+  };
   const [pendingDelete, setPendingDelete] = useState<{ id: string; label: string; added: boolean } | null>(null);
   const ready = analysis?.status === 'completed' && !!draft;
   const visibleItems = items.filter(item => item.quantity > 0);
@@ -588,12 +579,9 @@ export function InventoryPage() {
       <div className="review-inventory-stats"><span>품목 수 <strong>{visibleItems.length + added.filter(item => item.quantity > 0).length}종</strong></span><span>총 수량 <strong>{total}개</strong></span></div>
       <div className="review-inventory-table"><div className="review-inventory-table-head"><span>번호</span><span>품목</span><span>수량</span><span>예상 크기 (cm)</span></div>
         {visibleItems.map((item, index) => <div className="review-inventory-item" key={item.item_id}>
-          <div className="review-inventory-row"><small>{String(index + 1).padStart(2, '0')}</small><strong>{item.label_ko}</strong><div className="review-quantity"><button type="button" onClick={() => decrease(item.item_id, item.label_ko, item.quantity, false)} aria-label={`${item.label_ko} 수량 줄이기`}><img src={inventoryMinusIcon} alt="" /></button><b>{pendingDelete?.id === item.item_id ? 0 : item.quantity}</b><button type="button" onClick={() => void changeQuantity(item.item_id, item.quantity + 1)} aria-label={`${item.label_ko} 수량 늘리기`}><img src={inventoryPlusIcon} alt="" /></button></div><span>{inventorySize(item)}</span><button className={`review-expand${expanded === item.item_id ? ' is-open' : ''}`} type="button" onClick={() => {
-            setOpenedItems(current => current.has(item.item_id) ? current : new Set(current).add(item.item_id));
-            setExpanded(current => current === item.item_id ? null : item.item_id);
-          }} aria-label={`${item.label_ko} 상세 ${expanded === item.item_id ? '닫기' : '보기'}`} aria-expanded={expanded === item.item_id} aria-controls={`inventory-detail-${item.item_id}`}><img src={inventoryChevronDown} alt="" /></button></div>
+          <div className="review-inventory-row is-toggle" onClick={() => toggleItem(item.item_id)}><small>{String(index + 1).padStart(2, '0')}</small><strong>{item.label_ko}</strong><div className="review-quantity" onClick={event => event.stopPropagation()}><button type="button" onClick={() => decrease(item.item_id, item.label_ko, item.quantity, false)} aria-label={`${item.label_ko} 수량 줄이기`}><img src={inventoryMinusIcon} alt="" /></button><b>{pendingDelete?.id === item.item_id ? 0 : item.quantity}</b><button type="button" onClick={() => void changeQuantity(item.item_id, item.quantity + 1)} aria-label={`${item.label_ko} 수량 늘리기`}><img src={inventoryPlusIcon} alt="" /></button></div><span>{inventorySize(item)}</span><button className={`review-expand${expanded === item.item_id ? ' is-open' : ''}`} type="button" onClick={event => { event.stopPropagation(); toggleItem(item.item_id); }} aria-label={`${item.label_ko} 상세 ${expanded === item.item_id ? '닫기' : '보기'}`} aria-expanded={expanded === item.item_id} aria-controls={`inventory-detail-${item.item_id}`}><img src={inventoryChevronDown} alt="" /></button></div>
           <div id={`inventory-detail-${item.item_id}`} className={`review-inventory-collapsible${expanded === item.item_id ? ' is-open' : ''}`} aria-hidden={expanded !== item.item_id}>
-            <div className="review-inventory-collapsible-inner"><div className="review-inventory-detail"><InventoryPhoto path={openedItems.has(item.item_id) ? item.snapshots[0]?.image_url ?? null : null} label={item.label_ko} guestToken={move?.guest_token ?? ''} /><dl><dt>크기</dt><dd>{inventorySize(item)}</dd><dt>예상 무게</dt><dd>{inventoryWeight(item)}</dd><dt>분리 여부</dt><dd>{item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '분리 불필요'}</dd><dt>검토</dt><dd>{item.needs_review ? item.review_reasons.join(' · ') || '확인 필요' : '확인 완료'}</dd></dl></div></div>
+            <div className="review-inventory-collapsible-inner"><div className="review-inventory-detail"><AnalysisPhoto path={item.snapshots[0]?.image_url ?? null} active={openedItems.has(item.item_id)} label={item.label_ko} guestToken={move?.guest_token ?? ''} /><dl><dt>크기</dt><dd>{inventorySize(item)}</dd><dt>예상 무게</dt><dd>{inventoryWeight(item)}</dd><dt>분리 여부</dt><dd>{item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '분리 불필요'}</dd><dt>검토</dt><dd>{item.needs_review ? item.review_reasons.join(' · ') || '확인 필요' : '확인 완료'}</dd></dl></div></div>
           </div>
         </div>)}
       </div>
