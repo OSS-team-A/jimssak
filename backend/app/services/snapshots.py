@@ -76,26 +76,29 @@ class SnapshotCapture:
         from PIL import Image, ImageDraw
 
         with tempfile.TemporaryDirectory() as folder:
-            full = Path(folder) / "frame.jpg"
+            # BMP: no compression to undo, which is the slow part for a full phone frame.
+            full = Path(folder) / "frame.bmp"
             self._run(video, time_ms, full, [], quality="2")
             with Image.open(full) as opened:
                 frame = opened.convert("RGB")
         w, h = frame.size
         sx, sy = (w / frame_size[0], h / frame_size[1]) if frame_size else (1.0, 1.0)
-        if outline:
-            points = [(x * sx, y * sy) for x, y in outline]
-            layer = Image.new("RGBA", frame.size, (0, 0, 0, 0))
-            draw = ImageDraw.Draw(layer)
-            draw.polygon(points, fill=(*OUTLINE_RGB, FILL_ALPHA))
-            draw.line([*points, points[0]], fill=(*OUTLINE_RGB, 255),
-                      width=max(3, round(min(w, h) / 160)), joint="curve")
-            frame = Image.alpha_composite(frame.convert("RGBA"), layer).convert("RGB")
+        line = max(3, round(min(w, h) / 160))
+        left = top = 0
         if bbox is not None:
             box = (max(0, round(bbox[0] * sx)), max(0, round(bbox[1] * sy)),
                    min(w, round(bbox[2] * sx)), min(h, round(bbox[3] * sy)))
             if box[2] - box[0] < 2 or box[3] - box[1] < 2:
                 raise SnapshotFailed(f"bbox outside the frame: {bbox}")
-            frame = frame.crop(box)
+            # Cut first, then draw only on the part that is kept.
+            frame, (left, top) = frame.crop(box), box[:2]
+        if outline:
+            points = [(x * sx - left, y * sy - top) for x, y in outline]
+            layer = Image.new("RGBA", frame.size, (0, 0, 0, 0))
+            draw = ImageDraw.Draw(layer)
+            draw.polygon(points, fill=(*OUTLINE_RGB, FILL_ALPHA))
+            draw.line([*points, points[0]], fill=(*OUTLINE_RGB, 255), width=line, joint="curve")
+            frame = Image.alpha_composite(frame.convert("RGBA"), layer).convert("RGB")
         if frame.width > MAX_WIDTH:
             frame = frame.resize(
                 (MAX_WIDTH, max(1, round(frame.height * MAX_WIDTH / frame.width))), Image.LANCZOS)
