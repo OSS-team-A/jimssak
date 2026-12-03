@@ -42,7 +42,8 @@ CONTEXT_TARGETS = (
 DEFAULTS = {
     "min_storage": 3,  # 한 줄로 보려면 같은 종류 수납 가구가 최소 몇 개 맞닿아야 하나
     "min_storage_with_appliance": 2,  # 주방 가전이 맞닿은 줄이면 이 개수로도 붙박이 줄
-    "appliance_min_fraction": 0.15,  # 주방 가전에 맞닿은 프레임 비율 하한(touches_kitchen_appliance)
+    # 주방 가전에 맞닿은 프레임 비율 하한(touches_kitchen_appliance)
+    "appliance_min_fraction": 0.15,
     "min_frames": 3,  # 그런 장면이 최소 몇 프레임
     "min_fraction": 0.3,  # 그 물품이 보인 프레임 중 붙박이 줄에 들어간 비율 하한
     "touch_ratio": 0.15,  # 맞닿음 여유 = 작은 박스의 짧은 변 × 이 값
