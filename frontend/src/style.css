@@ -544,7 +544,7 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .after-review-photo { position: relative; width: 100%; aspect-ratio: 310 / 176; overflow: hidden; border-radius: 16px; }
 .after-review-photo img { position: absolute; display: block; top: -61.74%; left: -26.58%; width: 198.34%; height: 197.12%; max-width: none; }
 .after-review-photo.after-wardrobe-photo img { top: -27.31%; left: -98.3%; }
-.after-review-photo-stack span { align-self: flex-end; color: #333d4b; font-size: 14px; line-height: 21px; }
+.after-review-photo-stack > span { align-self: flex-end; color: #333d4b; font-size: 14px; line-height: 21px; }
 .after-review-detail dl { display: grid; grid-template-columns: 80px 1fr; align-items: center; gap: 12px 0; margin: 0; color: #333d4b; font-size: 13px; line-height: 20px; }
 .after-review-detail dt { color: #6b7684; font-size: 12px; line-height: 18px; }
 .after-review-detail dd { margin: 0; }
