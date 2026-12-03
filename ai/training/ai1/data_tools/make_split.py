@@ -6,7 +6,7 @@
   video_path     영상 경로 (/workspace/... 기준)
   room_id        방 ID. 같은 방의 다른 촬영은 같은 room_id
   object_group   (선택) 같은 실물을 공유하는 방들의 묶음 ID. 예: 같은 집, 이사 전후 같은 가구
-  role           dev  = 개발·오류 분석 전용 (언니방영상 등). test에 절대 들어가지 않음
+  role           dev  = 개발·오류 분석 전용 (개발용 방 영상 등). test에 절대 들어가지 않음
                  auto = 자동 배정 대상
   split          (선택) 사람이 직접 정한 train/val/test. 비우면 자동 배정
   note

@@ -2,9 +2,9 @@
 # B0 기준선 전체 실행을 한 번에: 설치 → GPU 확인 → 추론 → 재등장 연결 → 검수표 → 시간 요약 → 결과 압축
 #
 # 서버 창에서 (긴 작업이므로 lab-env run 사용):
-#   lab-env run <환경명> "cd /workspace/jimssak && bash scripts/run_b0_pipeline.sh /workspace/jimssak_data/videos/unnie_room_01.mp4 unnie_room_01"
+#   lab-env run <환경명> "cd /workspace/jimssak && bash scripts/run_b0_pipeline.sh /workspace/jimssak_data/videos/dev_room_01.mp4 dev_room_01"
 #
-# 인자: <영상 경로> [video_id, 기본 unnie_room_01]
+# 인자: <영상 경로> [video_id, 기본 dev_room_01]
 # 환경변수(선택): DEVICE=cuda:0 (기본) | SKIP_SETUP=1 (설치 생략)
 # 끝나면 /workspace/jimssak_results_<video_id>_<시각>.tgz 하나가 생긴다. 이 파일을 코드 작성자에게 돌려준다.
 # 서버 설정(sudo, apt, 드라이버, Docker)은 바꾸지 않는다. pip 설치는 이 컨테이너 안에만 적용된다.
@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VIDEO="${1:?사용법: bash scripts/run_b0_pipeline.sh <영상 경로> [video_id]}"
-VID="${2:-unnie_room_01}"
+VID="${2:-dev_room_01}"
 DEVICE="${DEVICE:-cuda:0}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 RUN="gpu_${VID}_${STAMP}"

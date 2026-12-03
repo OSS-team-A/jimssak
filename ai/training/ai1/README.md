@@ -12,7 +12,7 @@
 
 | 단계 | 내용 | 학습 | 평가 데이터 |
 |---|---|---|---|
-| **B0** | COCO 사전학습 YOLO11n-seg + 기본 BoT-SORT (학습 전 기준선) | 없음 | LVIS 테스트(COCO val2017), 언니방영상(정답 없음 → 검수표) |
+| **B0** | COCO 사전학습 YOLO11n-seg + 기본 BoT-SORT (학습 전 기준선) | 없음 | LVIS 테스트(COCO val2017), 개발용 방 영상(정답 없음 → 검수표) |
 | **B1** | 이사 물품 클래스로 파인튜닝한 YOLO11n/s(-m)-seg, 실내 탐지 YOLO11s | LVIS 마스크, HomeObjects 박스 | LVIS 테스트(공통/신규 클래스 분리), HomeObjects val |
 | **B2** | 재식별 기반 재등장 연결 (색 히스토그램 → DINOv2 → triplet 학습 헤드), BoT-SORT vs ByteTrack | ABO 다중 시점(triplet) | ABO 테스트 검색, 합성 카메라 이동 영상(HOTA·IDF1·중복·잘못된 병합) |
 | **B3** | 이사 전후 매칭·분실 의심 (임베딩 + 코사인 + Hungarian, 임계값은 검증으로 선택) | 임계값 선택 | ABO 합성 전후 시나리오 (실제 영상 평가는 미측정) |
@@ -59,7 +59,7 @@ jimssak/
 │   ├── damage/                # PatchCore, 합성 손상, 정합·변화 지도·상태 판정
 │   ├── pipeline.py / video_items.py   # 영상 추론, API JSON
 │   └── compare_tables.py / report.py  # 비교표·그래프·보고서
-├── data/input_videos/언니방영상.mp4   # 입력 테스트 영상 (학습에 사용하지 않음)
+├── data/input_videos/dev_room_01.mp4   # 입력 테스트 영상 (학습에 사용하지 않음)
 ├── data/{cache,datasets}/     # 실행 시 자동 다운로드 (전달 압축에 미포함)
 ├── models/pretrained/         # 실행 시 자동 다운로드
 ├── outputs/  logs/            # 실행 결과·로그
@@ -72,7 +72,7 @@ jimssak/
 - **개발 PC(Windows, CPU, Intel Arc — CUDA 없음)에서 smoke 프로필 전 단계를 `--allow-cpu`로 실제 실행**해 코드 경로를 확인했다
   (결과 수치는 smoke 소량 데이터라 성능 근거가 아님). 상세는 마지막 실행 보고를 참고.
 - **서버 GPU(RTX PRO 4500 Blackwell)에서의 실행·DDP·처리 시간·standard/full 결과는 미검증**이다. 서버 실행이 첫 검증이다.
-- 실제 이사 전후 영상 기반 분실 판단, 실제 가구 손상 탐지, 언니방영상 정확도, 실제 영상 추적 HOTA는 **정답 데이터가 없어 미측정**으로 보고된다.
+- 실제 이사 전후 영상 기반 분실 판단, 실제 가구 손상 탐지, 개발용 방 영상 정확도, 실제 영상 추적 HOTA는 **정답 데이터가 없어 미측정**으로 보고된다.
 
 ## API 출력 (`api/items_*.json`, schema `jimssak.item.v1`)
 
