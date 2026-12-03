@@ -32,6 +32,14 @@ MAX_REASON = 200
 USER_ITEM_REASON = "직접 추가한 물품은 AI가 영상에서 찾지 않아요. 이사 후에 직접 확인해 주세요"
 
 
+def josa(word: str, pair: str) -> str:
+    """``word`` + 을/를 or 은/는, chosen by whether its last syllable has a final consonant."""
+    last = word.strip()[-1:] if word.strip() else ""
+    has_final = "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 != 0
+    first, second = pair.split("/")
+    return word + (first if has_final else second)
+
+
 def kind(label: str | None) -> str | None:
     if not label:
         return None
@@ -169,7 +177,7 @@ def compare(job: dict, before_rec, after_rec, *, before_fps: float | None,
         found = [paired[s] for s in slots if paired[s][0] is not None]
         if len(found) == len(slots):
             sims = [s for _, s in found if s is not None]
-            reason = f"이사 후 영상에서 같은 {name}을(를) 찾았어요"
+            reason = f"이사 후 영상에서 같은 {josa(name, '을/를')} 찾았어요"
             if sims:
                 reason += f" (닮은 정도 {min(sims):.2f})"
             items.append({
@@ -183,10 +191,10 @@ def compare(job: dict, before_rec, after_rec, *, before_fps: float | None,
             reasons.append(f"{len(slots)}개 중 {len(found)}개만 이사 후 영상에서 찾았어요")
         near = [s for c, s in (paired[s] for s in slots) if c is None and s is not None]
         if after.tracks(k) and near:
-            reasons.append(f"비슷한 {name}은(는) 있었지만 같은 물건인지 확실하지 않아요 "
+            reasons.append(f"비슷한 {josa(name, '은/는')} 있었지만 같은 물건인지 확실하지 않아요 "
                            f"(닮은 정도 {max(near):.2f})")
         elif not after.tracks(k):
-            reasons.append(f"이사 후 영상에서 {name}을(를) 찾지 못했어요")
+            reasons.append(f"이사 후 영상에서 {josa(name, '을/를')} 찾지 못했어요")
         else:
             reasons.append("이사 후 영상에서 같은 물건을 찾지 못했어요")
         reasons.append("영상에 안 찍혔을 수도 있어요. 직접 확인해 주세요")

@@ -82,3 +82,10 @@ def test_photo_picks_the_clearest_frame_and_crops_around_it():
     assert 0 <= x1 and x2 <= 1080 and y2 <= 1920
     assert shot["frame_size"] == [1080, 1920] and len(shot["outline"]) == 4
     assert shot["time_ms"] == round(50 / 30 * 1000)
+
+
+def test_korean_particles():
+    assert comparison.josa("냉장고", "을/를") == "냉장고를"
+    assert comparison.josa("책상", "을/를") == "책상을"
+    assert comparison.josa("선반", "은/는") == "선반은"
+    assert comparison.josa("TV", "을/를") == "TV를"
