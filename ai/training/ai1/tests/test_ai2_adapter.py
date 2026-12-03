@@ -171,7 +171,8 @@ def test_needs_review_filter(tmp_path):
     assert dropped == {"T00030": "too_small", "T00031": "storage_maybe_builtin"}
     assert "T00020" in res["confidences"] and ex["ai1_needs_review"] == ["T00020"]
     assert not {"T00030", "T00031"} & {v["track_id"] for v in res["video_input"]["views"]}
-    off = build_measurement_input(run, run / "relink.csv", "vid", cfg={"review_filter": {}})
+    off = build_measurement_input(run, run / "relink.csv", "vid",
+                                  cfg={"review_filter": {}, "drop_labels": []})
     assert off["extra"]["dropped_needs_review"] == []
     assert {"T00030", "T00031"} <= set(off["confidences"])
 
@@ -247,3 +248,17 @@ def test_kitchen_builtin_appliance_and_group_embeddings(tmp_path):
     assert set(emb) == {"G00001", "T00020"}  # 보낸 그룹만(붙박이장·오븐 제외)
     assert np.linalg.norm(emb["G00001"]) == pytest.approx(1.0, abs=1e-4)
     assert emb["T00020"] == pytest.approx([0.0, 0.0, 1.0])
+
+
+def test_drop_labels_box(tmp_path):
+    """상자는 가구가 아니라 목록에 넣지 않는다(확신이 높아도)."""
+    run = _make_run(tmp_path)
+    _add_needs_review(run)
+    for name in ("items.csv", "relink.csv"):
+        p = run / name
+        p.write_text(p.read_text(encoding="utf-8-sig").replace("T00030,needs_review,box",
+                                                               "T00030,confirmed,box"),
+                     encoding="utf-8")
+    res = build_measurement_input(run, run / "relink.csv", "vid")
+    assert res["extra"]["dropped_labels"] == [{"group": "T00030", "category": "box"}]
+    assert "T00030" not in res["confidences"]

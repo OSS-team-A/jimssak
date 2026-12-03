@@ -295,3 +295,11 @@ def test_same_moment_bed_mattress_and_chair_parts(tmp_path):
     )
     groups = sorted(g["tracks"] for g in same_object_groups(run, tracks))
     assert groups == [["T00001", "T00002"], ["T00003", "T00004"]]
+
+
+def test_two_cabinets_next_to_kitchen_appliance_are_a_row():
+    """하부장 문짝 2개 + 맞닿은 주방 가전(세탁기·오븐) → 붙박이 줄. 가전이 없으면 줄 아님."""
+    two = [_d("cabinet", [0, 500, 100, 800]), _d("cabinet", [100, 500, 200, 800])]
+    assert frame_rows(two) == []
+    rows = frame_rows(two + [_d("oven", [200, 500, 320, 800])])
+    assert len(rows) == 1 and sorted(rows[0]) == [0, 1, 2]

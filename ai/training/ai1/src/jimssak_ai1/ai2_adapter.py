@@ -63,6 +63,9 @@ DEFAULTS = {
     # 조리대 밑 세탁기였다(모델에 인덕션·세탁기 품목이 없음). 뺀 그룹은 extra.excluded_builtin에
     # 이유 kitchen_builtin_appliance로 남는다.
     "kitchen_builtin_labels": ["oven", "dishwasher"],
+    # 이 품목은 이사 목록(가구·가전)에 넣지 않는다(2026-12-03 사용자 결정: 상자는 가구가 아님.
+    # 시연 영상에서 선반 위 우유갑·종이팩이 상자로 잡힘). 뺀 그룹은 extra.dropped_labels.
+    "drop_labels": ["box"],
     "edge_margin_px": 3,  # 원본 px. 박스가 가장자리에서 이 안이면 '잘림'
     "occluder_cover": 0.15,  # 다른 물체 마스크가 이 물체 박스 면적의 15% 이상을 덮으면 '가림 의심'
     "min_piece_area_px": 50,  # 이보다 작은 조각은 노이즈로 보고 무시(원본 px)
@@ -266,6 +269,9 @@ def build_measurement_input(
         run_dir / "frames.jsonl", tid2g, keep_g, gstatus, gcat, W0 * H0, cfg["review_filter"]
     )
     keep_g -= {d["group"] for d in dropped_review}
+    dropped_labels = [{"group": g, "category": gcat.get(g)} for g in sorted(keep_g)
+                      if gcat.get(g) in set(cfg.get("drop_labels") or ())]
+    keep_g -= {d["group"] for d in dropped_labels}
 
     views, reasons, mask_area = [], defaultdict(list), {}
     stats = defaultdict(int)
@@ -440,6 +446,8 @@ def build_measurement_input(
         ],
         # 확신 낮고 붙박이 수납장·아주 작은 물건이라 보내지 않은 그룹
         "dropped_needs_review": dropped_review,
+        # 가구가 아니라 목록에 넣지 않은 품목(drop_labels)
+        "dropped_labels": dropped_labels,
         "builtin_units": [
             {**u, "items_sent_to_ai2": [g for g in u["items"] if g in keep_g]}
             for u in bi["units"]
