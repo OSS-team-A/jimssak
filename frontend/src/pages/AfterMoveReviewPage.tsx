@@ -107,7 +107,8 @@ export function AfterMoveReviewPage() {
               {item.reasons.length > 0 && <p>{item.reasons.join(' · ')}</p>}
               <div className="after-review-photo-stack">
                 <AnalysisPhoto path={item.before_photos[0]?.image_url ?? null} active={open} label={`${item.label_ko} 이사 전`} guestToken={move?.guest_token ?? ''} />
-                <AnalysisPhoto path={item.after_photos[0]?.image_url ?? null} active={open} label={`${item.label_ko} 이사 후`} guestToken={move?.guest_token ?? ''} />
+                {/* 이사 후 영상에서 찾지 못한 물품은 이사 후 사진이 없으므로 이사 전 사진만 보여준다. */}
+                {item.result !== 'missing' && <AnalysisPhoto path={item.after_photos[0]?.image_url ?? null} active={open} label={`${item.label_ko} 이사 후`} guestToken={move?.guest_token ?? ''} />}
               </div>
               {item.needs_check && <div className="after-review-confirm"><button type="button" className={item.user_check === 'confirmed' ? 'selected' : ''} disabled={saving || !!comparison.reviewed_at} onClick={() => void saveCheck(item.item_id, 'confirmed')}><img src={confirmIcon} alt="" />직접 확인했어요</button><button type="button" className={item.user_check === 'not_found' ? 'selected' : ''} disabled={saving || !!comparison.reviewed_at} onClick={() => void saveCheck(item.item_id, 'not_found')}><span className="after-question-icon"><img src={questionIcon} alt="" /><img src={questionMark} alt="" /></span>아직 못 찾았어요</button></div>}
               <dl><dt>크기</dt><dd>{inventorySize(measured)}</dd><dt>예상 무게</dt><dd>{inventoryWeight(measured)}</dd><dt>분리 여부</dt><dd>{item.disassembly_possible == null ? '확인 필요' : item.disassembly_possible ? '분리 가능' : '분리 불가'}</dd></dl>
