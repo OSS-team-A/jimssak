@@ -6,13 +6,9 @@ import { checkComparisonItem, completeComparison, getComparison, sendComparisonC
 import { navigate, openAfterAnalysis, openAfterListFromChat, routes } from '../app/routes';
 import { afterIntro, checkLabel, concernItems, loadAfterChat, saveAfterChat, type AfterChatState } from '../features/afterChat';
 import { useReview } from '../features/review';
-import { downloadReviewPdf } from '../features/reviewPdf';
-import { PdfNotice, type PdfNoticeState } from './ReviewPages';
+import { AfterMoveFooter } from '../components/review/AfterMoveFooter';
 import chatAvatar from '../assets/chat-avatar.svg';
-import listIcon from '../assets/chat-list.svg';
 import sendIcon from '../assets/chat-send.svg';
-import downloadIcon from '../assets/chat-download.svg';
-import activeDownloadIcon from '../assets/chat-download-active.svg';
 import chevronIcon from '../assets/chat-chevron.svg';
 import rowChevronIcon from '../assets/chat-row-chevron.svg';
 
@@ -40,7 +36,6 @@ export function AfterMoveChatPage() {
   const [pendingText, setPendingText] = useState('');
   const [busy, setBusy] = useState(false);
   const [chatError, setChatError] = useState('');
-  const [pdfNotice, setPdfNotice] = useState<PdfNoticeState | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -133,18 +128,6 @@ export function AfterMoveChatPage() {
     finally { setBusy(false); }
   }
 
-  const canDownload = review.analysis?.status === 'completed' && !review.analysis.demo && review.inventory?.status === 'confirmed' && review.total > 0 && !!review.draft?.selectedMoveType;
-  async function onPdf() {
-    if (!move || !review.draft || !canDownload) {
-      setPdfNotice({ kind: 'unavailable', message: '이사 전에 확정한 목록과 이사 유형이 있어야 명세서를 받을 수 있어요. 이사 준비를 했던 기기에서 다시 시도해주세요.' });
-      return;
-    }
-    try {
-      await downloadReviewPdf({ moveId: move.move_id, guestToken: move.guest_token, draft: review.draft, items: review.items, added: review.added });
-      setPdfNotice({ kind: 'success' });
-    } catch (cause) { setPdfNotice({ kind: 'error', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해주세요.' }); }
-  }
-
   const items = comparison?.items ?? [];
   const total = items.reduce((sum, item) => sum + item.quantity, 0);
   const open = comparison ? concernItems(comparison) : [];
@@ -223,10 +206,7 @@ export function AfterMoveChatPage() {
       {(!move || loadError) && <Button variant="secondary" onClick={() => !move ? navigate(routes.history) : loadError.includes('만료') ? navigate(routes.login) : setRetryKey(key => key + 1)}>{!move ? '나의 이사 기록으로' : loadError.includes('만료') ? '로그인하기' : '다시 불러오기'}</Button>}
     </div>}
     <div className="review-chat-bottom">
-      <div className="review-chat-footer"><div className="review-footer-tabs after-chat-tabs">
-        <button type="button" className="review-footer-inventory" onClick={openAfterListFromChat} disabled={!comparison}><img src={listIcon} alt="" />이사전 확정 목록 열기</button>
-        <button type="button" className={canDownload ? 'review-pdf-ready' : ''} onClick={() => void onPdf()} aria-disabled={!canDownload}><img src={canDownload ? activeDownloadIcon : downloadIcon} alt="" />이삿짐 명세서 PDF 받기</button>
-      </div></div>
+      <AfterMoveFooter />
       {chatError && <p className="review-local-note" role="alert">{chatError} {chatError.includes('만료') ? <button type="button" onClick={() => navigate(routes.login)}>로그인하기</button> : chatError.includes('다시 불러와') && <button type="button" onClick={() => setRetryKey(key => key + 1)}>다시 불러오기</button>}</p>}
       <form className="review-chat-input" onSubmit={submit}>
         <input value={message} maxLength={1000} onChange={event => setMessage(event.target.value)} placeholder="확인한 내용을 알려주세요" aria-label="확인한 내용" disabled={!canChat} />
@@ -234,6 +214,5 @@ export function AfterMoveChatPage() {
       </form>
       <p>문서는 목록과 이사 조건을 확인한 뒤 만들 수 있어요</p>
     </div>
-    {pdfNotice !== null && <PdfNotice guest={!!move?.guest_token} notice={pdfNotice} onClose={() => setPdfNotice(null)} />}
   </main>;
 }

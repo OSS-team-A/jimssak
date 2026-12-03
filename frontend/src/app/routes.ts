@@ -45,6 +45,13 @@ export function openAfterAnalysis() {
 }
 /** SC-16 채팅에서 이사 후 목록(SC-16A·B)을 열 때. 목록을 닫으면 채팅으로 돌아온다. */
 export const openAfterListFromChat = () => pushWithQuery(routes.afterReview, { afterChatReturn: true });
+/** 이사 후 화면에서 이사 전에 확정한 목록을 읽기 전용으로 연다. 닫으면 연 화면으로 돌아간다. */
+export const openBeforeList = () => pushWithQuery(routes.inventory, { inventoryReturn: true, inventoryReadOnly: true });
+/** 이삿짐 목록 닫기. 다른 화면에서 열었으면 그 화면으로, 아니면 이사 전 채팅으로. */
+export function closeInventory() {
+  if (window.history.state?.inventoryReturn) window.history.back();
+  else navigate(routes.chat);
+}
 export function closeAfterList() {
   if (window.history.state?.afterChatReturn) window.history.back();
   else navigate(routes.history);

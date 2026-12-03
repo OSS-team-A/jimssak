@@ -12,8 +12,7 @@ import { draftErrorMessage, finalDraft, toDraftState, type DraftState } from '..
 import { downloadContractPdf } from '../features/contractPdf';
 import closeIcon from '../assets/history-close.svg';
 import chatAvatar from '../assets/chat-avatar.svg';
-import listIcon from '../assets/chat-list.svg';
-import downloadIcon from '../assets/chat-download-active.svg';
+import { AfterMoveFooter } from '../components/review/AfterMoveFooter';
 import sendIcon from '../assets/chat-send.svg';
 
 type Filter = 'all' | 'progress' | 'done';
@@ -102,7 +101,6 @@ export function HistoryDetailPage() {
   const [stage, setStage] = useState<Stage>('preparing');
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(!moveId ? '이사 기록을 찾을 수 없어요.' : '');
-  const [notice, setNotice] = useState<'review' | 'pdf' | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [drafts, setDrafts] = useState<DraftState | null>(null);
   const [draftsError, setDraftsError] = useState('');
@@ -144,10 +142,6 @@ export function HistoryDetailPage() {
     return () => { active = false; };
   }, [moveId, retryKey]);
 
-  async function download() {
-    navigate(routes.result);
-  }
-
   return <main className="app-page history-detail-page">
     <BrandHeader />
     <div className="history-detail-scroll">
@@ -168,10 +162,9 @@ export function HistoryDetailPage() {
       </>}
     </div>
     <div className="review-chat-bottom history-detail-bottom">
-      <div className="review-footer-tabs"><button type="button" onClick={() => navigate(routes.inventory)}><img src={listIcon} alt="" />이사전 확정 목록 열기</button><button type="button" className="review-pdf-ready" onClick={() => void download()}><img src={downloadIcon} alt="" />이삿짐 명세서 PDF 받기</button></div>
+      <AfterMoveFooter />
       <div className="review-chat-input"><span>수정할 내용을 알려주세요</span><button type="button" aria-label="채팅으로 돌아가기" onClick={() => navigate(routes.chat)}><img src={sendIcon} alt="" /></button></div>
       <p>문서는 목록과 이사 조건을 확인한 뒤 만들 수 있어요</p>
     </div>
-    {notice && <div className="review-dialog-backdrop" onClick={() => setNotice(null)}><div className="review-dialog" role="dialog" aria-modal="true" aria-label="안내" onClick={event => event.stopPropagation()}><h2>{notice === 'review' ? '물품 검토는 준비 중이에요' : '이삿짐 명세서를 받았어요'}</h2><p>{notice === 'review' ? '이사 후 영상 비교 결과를 받으면 이 기록에서 물품 검토를 이어갈 수 있어요.' : '명세서를 업체에 보내 견적을 문의해보세요.'}</p><Button onClick={() => setNotice(null)}>확인</Button></div></div>}
   </main>;
 }
