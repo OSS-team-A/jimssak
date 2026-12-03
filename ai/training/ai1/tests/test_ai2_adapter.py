@@ -260,5 +260,29 @@ def test_drop_labels_box(tmp_path):
                                                                "T00030,confirmed,box"),
                      encoding="utf-8")
     res = build_measurement_input(run, run / "relink.csv", "vid")
-    assert res["extra"]["dropped_labels"] == [{"group": "T00030", "category": "box"}]
+    assert res["extra"]["dropped_labels"] == [{"group": "T00030", "category": "box",
+                                              "reason": "not_furniture"}]
     assert "T00030" not in res["confidences"]
+
+
+def test_ceiling_light_is_dropped_but_standing_lamp_is_kept(tmp_path):
+    """화면 맨 위에 붙어 위쪽에서 끝나는 조명(천장 조명)만 빼고, 아래까지 내려오는 스탠드는 둔다."""
+    run = _make_run(tmp_path)
+    rows = []
+    for ln in (run / "frames.jsonl").read_text(encoding="utf-8").splitlines():
+        fr = json.loads(ln)
+        fr["detections"] += [
+            {"category": "lamp", "conf": 0.4, "box_xyxy": [1000, 0, 1600, 150], "track_id": 50,
+             "mask_polygons": [_rect(1000, 0, 1600, 150)]},
+            {"category": "lamp", "conf": 0.5, "box_xyxy": [3000, 0, 3300, 1400], "track_id": 51,
+             "mask_polygons": [_rect(3000, 0, 3300, 1400)]},
+        ]
+        rows.append(json.dumps(fr))
+    (run / "frames.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    for name in ("items.csv", "relink.csv"):
+        with open(run / name, "a", encoding="utf-8") as f:
+            f.write("T00050,confirmed,lamp,50,0.4,0,3\nT00051,confirmed,lamp,51,0.5,0,3\n")
+    res = build_measurement_input(run, run / "relink.csv", "vid")
+    ceiling = {"group": "T00050", "category": "lamp", "reason": "ceiling_fixture"}
+    assert ceiling in res["extra"]["dropped_labels"]
+    assert "T00050" not in res["confidences"] and "T00051" in res["confidences"]

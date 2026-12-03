@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 
 from ai.measurement.moving_contract import MeasurementResponse, VideoResult
-from ai.measurement.refine import LABEL_KO, canonical_label, review_track
+from ai.measurement.refine import LABEL_KO, SPECIFIC_KO, canonical_label, review_track
 from ai.measurement.standard_sizes import (
     APPLIANCE_QUALIFIER,
     FURNITURE_QUALIFIER,
@@ -58,6 +58,13 @@ def _standard(track) -> dict | None:
     return {"code": codes[0]}
 
 
+def display_name(raw_label: str) -> str:
+    """Korean name to show: the AI 1 category's own name when measurement folds it into a wider
+    label (bookshelf → 책장), else the measurement label's (monitor/television → TV·모니터)."""
+    key = raw_label.strip().lower().replace(" ", "_").replace("-", "_")
+    return SPECIFIC_KO.get(key) or LABEL_KO.get(canonical_label(raw_label), raw_label)
+
+
 def item(track, index: int, *, fps: float | None, confidence: float | None,
          views: dict[int, object] | None = None, frame_size=None) -> dict:
     label = canonical_label(track.label)
@@ -78,7 +85,7 @@ def item(track, index: int, *, fps: float | None, confidence: float | None,
         "item_id": f"item-{index}",
         "source": "ai",
         "label": label,
-        "label_ko": LABEL_KO.get(label, track.label),
+        "label_ko": display_name(track.label),
         "quantity": 1,
         "confidence": round(DEFAULT_CONFIDENCE if confidence is None else confidence, 3),
         "dimensions_cm": dims,
