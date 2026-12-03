@@ -43,6 +43,8 @@ export function CapturePage() {
   const [recording, setRecording] = useState(false);
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   const [reviewUrl, setReviewUrl] = useState<string | null>(null);
+  // 영상은 열렸는데 화면을 그릴 수 없는 경우(예: PC 브라우저가 아이폰 HEVC 영상을 해독하지 못함) 따로 안내한다.
+  const [previewBlocked, setPreviewBlocked] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploaded, setUploaded] = useState(false);
   const [error, setError] = useState('');
@@ -258,8 +260,15 @@ export function CapturePage() {
       <div className="capture-review-content">
         <h1>촬영한 영상을 확인해주세요</h1>
         <p>가구와 가려진 공간이 빠짐없이 담겼는지 확인해주세요.</p>
-        {reviewUrl ? <video src={`${reviewUrl}#t=0.001`} controls playsInline muted preload="auto" aria-label="촬영한 영상" /> : <div className="capture-review-placeholder" role="img" aria-label="영상 미리보기" />}
-        <div className="capture-review-note">촬영한 영상을 확인하고 영상을 다시 업로드할 수 있어요.</div>
+        {reviewUrl ? <video key={reviewUrl} src={`${reviewUrl}#t=0.001`} controls playsInline muted preload="auto" aria-label="촬영한 영상"
+          onLoadedMetadata={event => {
+            const video = event.currentTarget;
+            if (!video.videoWidth) { setPreviewBlocked(reviewUrl); return; }
+            // PC Chrome·Edge는 #t 조각만으로 첫 장면을 그리지 않을 때가 있어, 살짝 이동시켜 썸네일을 그리게 한다.
+            if (video.currentTime < .05) video.currentTime = Math.min(.1, Number.isFinite(video.duration) ? video.duration / 2 : .1);
+          }}
+          onError={() => setPreviewBlocked(reviewUrl)} /> : <div className="capture-review-placeholder" role="img" aria-label="영상 미리보기" />}
+        <div className="capture-review-note">{reviewUrl && previewBlocked === reviewUrl ? '이 브라우저에서는 영상 미리보기를 보여줄 수 없어요. 영상은 그대로 분석할 수 있어요.' : '촬영한 영상을 확인하고 영상을 다시 업로드할 수 있어요.'}</div>
         {error && <p role="alert" className="capture-review-error">{error}</p>}
       </div>
       <div className="capture-review-actions"><Button onClick={() => void continueFromReview()} disabled={!reviewFile || uploading}>이 영상으로 분석 시작하기</Button><Button variant="secondary" onClick={() => { setError(''); setReviewFile(null); setReviewUrl(null); if (reviewUrlRef.current) URL.revokeObjectURL(reviewUrlRef.current); reviewUrlRef.current = null; setScreen('prep'); }}>다시 촬영하기</Button></div>

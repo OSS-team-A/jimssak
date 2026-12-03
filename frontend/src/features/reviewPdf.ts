@@ -1,7 +1,7 @@
 import { getMove } from '../api/moves';
 import type { ReviewDraft } from './review';
 import type { InventoryItem, MoveSnapshot } from '../types/move';
-import { inventorySize, inventoryWeight } from './inventoryMeasurements';
+import { inventorySize } from './inventoryMeasurements';
 import logoUrl from '../assets/logo.png';
 
 type PdfInput = {
@@ -46,6 +46,29 @@ function cell(ctx: CanvasRenderingContext2D, value: string, x: number, y: number
   ctx.clip();
   text(ctx, value, x + 7, y + height / 2 + 3, 8, label ? 600 : 400);
   ctx.restore();
+}
+
+/** 칸 너비에 맞춰 글자 단위로 줄을 나눈다(한글은 띄어쓰기가 없어도 넘치지 않게). 줄바꿈 문자도 지킨다. */
+function wrapText(ctx: CanvasRenderingContext2D, value: string, width: number, size = 8, weight = 400) {
+  ctx.font = `${weight} ${size}px Pretendard, sans-serif`;
+  const lines: string[] = [];
+  for (const paragraph of value.split('\n')) {
+    let current = '';
+    for (const char of paragraph) {
+      if (current && ctx.measureText(current + char).width > width) { lines.push(current.trimEnd()); current = char.trimStart(); }
+      else current += char;
+    }
+    lines.push(current);
+  }
+  return lines;
+}
+
+const ROW_LINE = 11;
+/** 여러 줄 칸. 줄 수가 많으면 행 높이가 늘어나고, 글자는 세로 가운데에 둔다. */
+function multiCell(ctx: CanvasRenderingContext2D, lines: string[], x: number, y: number, width: number, height: number) {
+  cell(ctx, '', x, y, width, height);
+  const top = y + (height - lines.length * ROW_LINE) / 2 + 8;
+  lines.forEach((lineText, index) => text(ctx, lineText, x + 7, top + index * ROW_LINE, 8));
 }
 
 function sectionTitle(ctx: CanvasRenderingContext2D, number: number, title: string, y: number) {
@@ -134,15 +157,30 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
   await document.fonts.ready;
   const logo = await loadPdfLogo();
   const entries = [
-    ...items.filter(item => item.quantity > 0).map(item => ({ label: item.label_ko, quantity: item.quantity, size: inventorySize(item), weight: inventoryWeight(item), disassembly: item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '해당 없음', note: item.notes || item.review_reasons.join(', ') || '해당 없음' })),
-    ...added.filter(item => item.quantity > 0).map(item => ({ label: item.label, quantity: item.quantity, size: '확인 필요', weight: '확인 필요', disassembly: '확인 필요', note: '직접 추가' })),
+    ...items.filter(item => item.quantity > 0).map(item => ({ label: item.label_ko, quantity: item.quantity, size: inventorySize(item), disassembly: item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '해당 없음', note: item.notes || item.review_reasons.join(', ') || '해당 없음' })),
+    ...added.filter(item => item.quantity > 0).map(item => ({ label: item.label, quantity: item.quantity, size: '확인 필요', disassembly: '확인 필요', note: '직접 추가' })),
   ];
   const moveType = { standard: '일반 이사', semi: '반포장 이사', full: '포장 이사' }[draft.selectedMoveType];
   const schedule = record?.data.schedule.value;
   const date = schedule ? `${schedule.move_date} · ${schedule.start_time.slice(0, 5)}` : '입력되지 않음';
   // 물품이 9개를 넘으면 물품 표 아래로 줄을 이어 쓰고 그만큼 페이지를 길게 만든다(2쪽에 1~3번 항목을 다시 그리지 않는다).
   let image = new Uint8Array();
-  const pageHeight = H + Math.max(0, entries.length - 9) * 26;
+  // 예상 무게는 명세서에서 뺐다(팀 결정). 그 폭은 특이사항 칸에 준다.
+  const widths = [28, 48, 68, 34, 95, 70, 172];
+  const headers = ['No.', '공간', '물품', '수량', '예상 크기(cm)', '분리 여부', '특이사항'];
+  // 긴 물품 이름·특이사항은 줄을 바꿔 다 보여주고, 그만큼 행을 높인다.
+  const measure = document.createElement('canvas').getContext('2d');
+  if (!measure) throw new Error('PDF 문서를 만들 수 없어요.');
+  const rows = entries.map((entry, index) => {
+    const cells = [String(index + 1), '미분류', entry.label, `${entry.quantity}개`, entry.size, entry.disassembly, entry.note]
+      .map((value, column) => wrapText(measure, value, widths[column] - 14));
+    return { cells, height: Math.max(26, Math.max(...cells.map(lines => lines.length)) * ROW_LINE + 10) };
+  });
+  const rowsHeight = rows.reduce((sum, row) => sum + row.height, 0);
+  const note = draft.notes.map(entry => entry.text).join(' · ') || '업체와 실제 작업 조건을 확인해주세요.';
+  const memoLines = wrapText(measure, note, 425);
+  const memoHeight = Math.max(48, memoLines.length * 13 + 10);
+  const pageHeight = H + Math.max(0, rowsHeight - 9 * 26) + (memoHeight - 48);
   // 모바일 Safari 캔버스 한도(약 1,600만 화소)를 넘지 않도록, 물품이 아주 많으면 배율을 낮춘다.
   const scale = Math.min(PDF_SCALE, Math.sqrt(16_000_000 / (W * pageHeight)));
   {
@@ -181,24 +219,21 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
       } else cell(ctx, b, 110, y, 445, 26);
     });
     sectionTitle(ctx, 2, '물품 내역', 272);
-    const widths = [28, 48, 68, 34, 95, 67, 70, 105];
-    const headers = ['No.', '공간', '물품', '수량', '예상 크기(cm)', '예상 무게', '분리 여부', '특이사항'];
     let x = 40;
     headers.forEach((header, index) => { cell(ctx, header, x, 299, widths[index], 26, true); ctx.fillStyle = mint; ctx.fillRect(x + 1, 300, widths[index] - 2, 24); text(ctx, header, x + 5, 316, 7.5, 600); x += widths[index]; });
-    const pageEntries = entries;
-    pageEntries.forEach((entry, index) => {
-      const y = 325 + index * 26;
+    let rowY = 325;
+    rows.forEach(row => {
       let left = 40;
-      [String(index + 1), '미분류', entry.label, `${entry.quantity}개`, entry.size, entry.weight, entry.disassembly, entry.note].forEach((value, column) => {
-        cell(ctx, value, left, y, widths[column], 26);
+      row.cells.forEach((lines, column) => {
+        multiCell(ctx, lines, left, rowY, widths[column], row.height);
         left += widths[column];
       });
+      rowY += row.height;
     });
     const total = entries.reduce((sum, entry) => sum + entry.quantity, 0);
-    const totalY = 337 + pageEntries.length * 26;
+    const totalY = rowY + 12;
     roundRect(ctx, 40, totalY, 515, 27, 0, pale);
     text(ctx, `총 ${entries.length}종 · ${total}개`, 50, totalY + 17, 9, 700);
-    text(ctx, '예상 총 무게  확인 필요', 441, totalY + 17, 8.5, 500);
     const conditionsY = totalY + 38;
     sectionTitle(ctx, 3, '운반 및 현장 조건', conditionsY);
     const buildingY = conditionsY + 26;
@@ -210,19 +245,11 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
     cell(ctx, '업체 확인 필요', 110, buildingY + 26, 188, 26);
     cell(ctx, '사다리차', 298, buildingY + 26, 70, 26, true);
     cell(ctx, '필요 여부 업체 확인', 368, buildingY + 26, 187, 26);
-    const note = draft.notes.map(entry => entry.text).join(' · ') || '업체와 실제 작업 조건을 확인해주세요.';
     const memoY = buildingY + 52;
-    cell(ctx, '확인 메모', 40, memoY, 70, 48, true);
-    cell(ctx, '', 110, memoY, 445, 48);
-    ctx.font = '400 8px Pretendard, sans-serif';
-    const lines = [''];
-    for (const char of note) {
-      const current = lines.length - 1;
-      if (ctx.measureText(lines[current] + char).width > 425) lines.push('');
-      lines[lines.length - 1] += char;
-    }
-    lines.slice(0, 3).forEach((lineText, index) => text(ctx, lineText, 117, memoY + 14 + index * 13, 8));
-    text(ctx, '크기와 무게는 촬영 영상으로 분석한 추정값이에요. 실제 작업 조건과 최종 비용은 이사업체와 확인해주세요.', 42, memoY + 62, 7.5);
+    cell(ctx, '확인 메모', 40, memoY, 70, memoHeight, true);
+    cell(ctx, '', 110, memoY, 445, memoHeight);
+    memoLines.forEach((lineText, index) => text(ctx, lineText, 117, memoY + 14 + index * 13, 8));
+    text(ctx, '크기는 촬영 영상으로 분석한 추정값이에요. 실제 작업 조건과 최종 비용은 이사업체와 확인해주세요.', 42, memoY + memoHeight + 14, 7.5);
     text(ctx, '짐싹 · 촬영으로 정리하는 이사 준비', 40, pageHeight - 27, 7);
     text(ctx, '1 / 1', 530, pageHeight - 27, 7);
     const binary = atob(canvas.toDataURL('image/jpeg', .92).split(',')[1]);
