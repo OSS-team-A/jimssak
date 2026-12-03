@@ -7,6 +7,14 @@
   줄끼리 섞여 끊기지 않는다(예전 x 정렬 체인 규칙의 한계).
 - 연결 요소에 같은 종류가 min_storage개 이상이면 '붙박이 줄'로 본다.
 - 붙박이 줄에 맞닿은 빌트인 주방 가전(oven·dishwasher)도 같은 줄에 붙인다.
+- 같은 종류 수납 가구가 min_storage_with_appliance개(기본 2)만 맞닿아 있어도, 그 줄에 주방 가전이
+  맞닿아 있으면 붙박이 줄로 본다(2026-12-03 시연 영상: 하부장 문짝 2개 + 조리대 밑 세탁기).
+- 붙박이로 본 수납 가구에 같은 종류 수납 가구가 자기가 보인 프레임의 min_fraction 이상 맞닿아
+  있으면 그것도 같은 붙박이로 본다(이유 touches_builtin. 가전이 화면 밖에 있던 프레임 때문에
+  줄 비율이 모자라던 옆 문짝).
+- 주방 가전(oven·dishwasher)에 맞닿은 수납 가구가 min_frames 프레임 이상, 자기가 보인 프레임의
+  appliance_min_fraction 이상이면 붙박이로 본다(이유 touches_kitchen_appliance. 프레임을 건너뛰며
+  보면 줄에 함께 잡히는 프레임이 줄어 줄 비율 조건에 못 미치던 하부장).
 - 어떤 물품(그룹 ID)이 붙박이 줄에 min_frames 프레임 이상, 그리고 자기가 보인 프레임의
   min_fraction 이상 들어 있으면 붙박이 의심.
 - 같은 프레임의 같은 줄에 함께 들어간 물품끼리 한 묶음(unit)으로 합친다 → 문짝 9개가 아니라
@@ -33,6 +41,9 @@ CONTEXT_TARGETS = (
 )  # 주방 단서에 붙어 있으면 붙박이로 볼 품목
 DEFAULTS = {
     "min_storage": 3,  # 한 줄로 보려면 같은 종류 수납 가구가 최소 몇 개 맞닿아야 하나
+    "min_storage_with_appliance": 2,  # 주방 가전이 맞닿은 줄이면 이 개수로도 붙박이 줄
+    # 주방 가전에 맞닿은 프레임 비율 하한(touches_kitchen_appliance)
+    "appliance_min_fraction": 0.15,
     "min_frames": 3,  # 그런 장면이 최소 몇 프레임
     "min_fraction": 0.3,  # 그 물품이 보인 프레임 중 붙박이 줄에 들어간 비율 하한
     "touch_ratio": 0.15,  # 맞닿음 여유 = 작은 박스의 짧은 변 × 이 값
@@ -77,13 +88,17 @@ def frame_rows(dets: list[dict], cfg: dict | None = None) -> list[list[int]]:
         if d["label"] in STORAGE:
             by[d["label"]].append(i)
     rows = []
+    attach = [i for i, d in enumerate(dets) if d["label"] in ATTACHABLE]
+    low = min(cfg["min_storage"], cfg.get("min_storage_with_appliance") or cfg["min_storage"])
     for idx in by.values():
-        if len(idx) < cfg["min_storage"]:
+        if len(idx) < low:
             continue
         for comp in _components(idx, boxes, cfg["touch_ratio"]):
-            if len(comp) >= cfg["min_storage"]:
+            near_appliance = any(
+                touches(boxes[i], boxes[j], cfg["touch_ratio"]) for i in attach for j in comp
+            )
+            if len(comp) >= cfg["min_storage"] or (len(comp) >= low and near_appliance):
                 rows.append(comp)
-    attach = [i for i, d in enumerate(dets) if d["label"] in ATTACHABLE]
     for row in rows:
         for i in attach:
             if i not in row and any(
@@ -158,8 +173,10 @@ def find_builtin_units(
                 groups.append(gs)
 
     done = set()
+    kept = []  # (프레임, 수납 가구 검출) — 붙박이 옆 문짝 찾기용
     for fi, dets in _read_our_frames(frames_jsonl, track_to_item):
         visit(fi, dets + sup.get(fi, {}).get("items", []))
+        kept.append((fi, [d for d in dets if d["label"] in STORAGE | ATTACHABLE]))
         done.add(fi)
     for fi in sorted(set(sup) - done):  # 우리 모델 기록이 없는 프레임(보충만 있음)
         visit(fi, list(sup[fi]["items"]))
@@ -174,6 +191,37 @@ def find_builtin_units(
         n = len(seen_sampled[g])
         if len(fs) >= cfg["context_min_frames"] and len(fs) >= cfg["min_fraction"] * n:
             reasons[g].append("kitchen_context")
+    near_app = defaultdict(set)  # 수납 가구 → 주방 가전에 맞닿은 프레임
+    for fi, dets in kept:
+        apps = [e for e in dets if e["label"] in ATTACHABLE]
+        for d in dets:
+            if d["label"] in STORAGE and any(
+                touches(d["box"], e["box"], cfg["touch_ratio"]) for e in apps
+            ):
+                near_app[d["g"]].add(fi)
+    for g, fs in near_app.items():
+        if g not in reasons and len(fs) >= cfg["min_frames"] and len(fs) >= cfg[
+            "appliance_min_fraction"
+        ] * len(seen[g]):
+            reasons[g].append("touches_kitchen_appliance")
+    for _ in range(2):  # 붙박이에 맞닿은 같은 종류 수납 가구(옆 문짝)
+        hits = defaultdict(set)
+        for fi, dets in kept:
+            for d in dets:
+                if d["g"] in reasons or d["label"] not in STORAGE:
+                    continue
+                near = {e["g"] for e in dets if e["g"] in reasons and e["label"] == d["label"]
+                        and touches(d["box"], e["box"], cfg["touch_ratio"])}
+                if near:
+                    hits[d["g"]].add(fi)
+                    groups.append(near | {d["g"]})
+        added = False
+        for g, fs in hits.items():
+            if len(fs) >= cfg["min_frames"] and len(fs) >= cfg["min_fraction"] * len(seen[g]):
+                reasons[g].append("touches_builtin")
+                added = True
+        if not added:
+            break
     flagged = set(reasons)
     parent = {g: g for g in flagged}
 
