@@ -73,12 +73,15 @@ LABEL_ALIASES = {
 LABEL_KO = {
     "bed": "침대", "sofa": "소파", "chair": "의자", "stool": "스툴", "table": "테이블",
     "desk": "책상", "cabinet": "수납장", "shelf": "선반", "wardrobe": "옷장",
-    "drawer": "서랍장", "refrigerator": "냉장고", "washer": "세탁기", "tv_monitor": "TV",
+    "drawer": "서랍장", "refrigerator": "냉장고", "washer": "세탁기", "tv_monitor": "TV·모니터",
     "mattress": "매트리스", "ottoman": "오토만·푸프", "dishwasher": "식기세척기",
     "microwave": "전자레인지", "oven": "오븐", "air_conditioner": "에어컨", "mirror": "거울",
     "lamp": "조명·스탠드", "fan": "선풍기", "suitcase": "캐리어", "box": "상자",
     "bicycle": "자전거", "piano": "피아노", "clothes_rack": "행거", "dehumidifier": "제습기",
 }
+# Shown name for an AI 1 category that measurement folds into a wider label (bookshelf is
+# measured as a shelf but shown as a bookshelf).
+SPECIFIC_KO = {"bookshelf": "책장", "bookcase": "책장"}
 MISSING_REASON = {
     "width": "양 끝이 함께 보이지 않아 가로를 구하지 못했어요",
     "depth": "옆면이 충분히 촬영되지 않아 깊이를 구하지 못했어요",

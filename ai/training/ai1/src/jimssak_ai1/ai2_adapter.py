@@ -66,6 +66,12 @@ DEFAULTS = {
     # 이 품목은 이사 목록(가구·가전)에 넣지 않는다(2026-12-03 사용자 결정: 상자는 가구가 아님.
     # 시연 영상에서 선반 위 우유갑·종이팩이 상자로 잡힘). 뺀 그룹은 extra.dropped_labels.
     "drop_labels": ["box"],
+    # 이 품목이 거의 모든 프레임에서 화면 맨 위에 붙어 있고 화면 위쪽에서 끝나면 천장 조명으로 보고
+    # 뺀다(2026-12-03 사용자 확인: 시연 영상·다른 방 영상에서 천장 조명판이 '조명·스탠드'로 잡힘.
+    # 바닥·책상 스탠드는 이렇게 잡힌 적 없음).
+    # 뺀 그룹은 extra.dropped_labels에 이유 ceiling_fixture로 남는다.
+    "ceiling_labels": ["lamp"],
+    "ceiling_rule": {"top_touch_frac": 0.8, "max_bottom_frac": 0.25},
     "edge_margin_px": 3,  # 원본 px. 박스가 가장자리에서 이 안이면 '잘림'
     "occluder_cover": 0.15,  # 다른 물체 마스크가 이 물체 박스 면적의 15% 이상을 덮으면 '가림 의심'
     "min_piece_area_px": 50,  # 이보다 작은 조각은 노이즈로 보고 무시(원본 px)
@@ -176,6 +182,24 @@ def _link_suggestions(items_base, groups_of_track, emb_path, thr, margin) -> lis
     return sorted(out, key=lambda r: -r["similarity"])
 
 
+def _ceiling_groups(frames_jsonl: Path, tid2g: dict, candidates: set, height: float,
+                    margin: float, rule: dict) -> list[str]:
+    """후보 중 거의 늘 화면 맨 위에 붙어 있고 화면 위쪽에서 끝나는 그룹(천장 조명) → [group]."""
+    if not candidates or not rule:
+        return []
+    seen, on_top = defaultdict(int), defaultdict(int)
+    with open(frames_jsonl, encoding="utf-8") as f:
+        for line in f:
+            for d in json.loads(line)["detections"]:
+                g = tid2g.get(d.get("track_id"))
+                if g in candidates:
+                    _, y1, _, y2 = d["box_xyxy"]
+                    seen[g] += 1
+                    on_top[g] += y1 <= margin and y2 <= float(rule["max_bottom_frac"]) * height
+    return sorted(g for g in candidates
+                  if seen[g] and on_top[g] / seen[g] >= float(rule["top_touch_frac"]))
+
+
 def _filter_needs_review(
     frames_jsonl: Path,
     tid2g: dict,
@@ -269,9 +293,18 @@ def build_measurement_input(
         run_dir / "frames.jsonl", tid2g, keep_g, gstatus, gcat, W0 * H0, cfg["review_filter"]
     )
     keep_g -= {d["group"] for d in dropped_review}
-    dropped_labels = [{"group": g, "category": gcat.get(g)} for g in sorted(keep_g)
+    dropped_labels = [{"group": g, "category": gcat.get(g), "reason": "not_furniture"}
+                      for g in sorted(keep_g)
                       if gcat.get(g) in set(cfg.get("drop_labels") or ())]
     keep_g -= {d["group"] for d in dropped_labels}
+    ceiling = _ceiling_groups(
+        run_dir / "frames.jsonl", tid2g,
+        {g for g in keep_g if gcat.get(g) in set(cfg.get("ceiling_labels") or ())},
+        H0, cfg["edge_margin_px"], cfg.get("ceiling_rule") or {},
+    )
+    dropped_labels += [{"group": g, "category": gcat.get(g), "reason": "ceiling_fixture"}
+                       for g in ceiling]
+    keep_g -= set(ceiling)
 
     views, reasons, mask_area = [], defaultdict(list), {}
     stats = defaultdict(int)
@@ -293,7 +326,9 @@ def build_measurement_input(
                 dets.append(
                     {
                         "g": g,
-                        "label": d["category"],
+                        # 그룹에 정한 이름으로 보낸다. AI 2는 첫 장면의 이름을 쓰므로 프레임마다
+                        # 이름이 갈리면(예: 거울 그룹에 전자레인지 장면) 목록 이름이 달라질 수 있다
+                        "label": gcat.get(g) or d["category"],
                         "conf": float(d["conf"]),
                         "box": [float(v) for v in d["box_xyxy"]],
                         "pieces": _pieces(
@@ -446,7 +481,7 @@ def build_measurement_input(
         ],
         # 확신 낮고 붙박이 수납장·아주 작은 물건이라 보내지 않은 그룹
         "dropped_needs_review": dropped_review,
-        # 가구가 아니라 목록에 넣지 않은 품목(drop_labels)
+        # 목록에 넣지 않은 품목: 가구가 아님(drop_labels), 천장 조명(ceiling_labels)
         "dropped_labels": dropped_labels,
         "builtin_units": [
             {**u, "items_sent_to_ai2": [g for g in u["items"] if g in keep_g]}

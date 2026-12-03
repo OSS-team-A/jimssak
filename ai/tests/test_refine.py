@@ -133,3 +133,12 @@ def test_derive_size_ranges_uses_percentiles_and_skips_small_classes():
     assert list(ranges) == ["table"]
     assert ranges["table"]["width"] == (40, 84)
     assert ranges["table"]["height"] == (56, 84)
+
+
+def test_shown_names_keep_bookshelf_and_name_both_screens():
+    from ai.service.result_v2 import display_name
+
+    assert display_name("bookshelf") == "책장"  # measured as a shelf, shown as a bookshelf
+    assert display_name("shelf") == "선반"
+    assert display_name("monitor") == display_name("television") == "TV·모니터"
+    assert display_name("desk") == "책상"
