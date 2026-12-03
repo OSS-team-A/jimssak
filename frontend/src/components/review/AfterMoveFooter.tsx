@@ -12,21 +12,24 @@ import { ChatFooter, ContractNotice, PdfNotice, type PdfNoticeState } from '../.
  * 이사 후 화면(이사 기록 상세, SC-16 채팅)의 하단 버튼 세 개. 이사 전 채팅과 같은 모양으로,
  * 목록 버튼은 이사 전에 확정한 목록을 읽기 전용으로 연다.
  */
-export function AfterMoveFooter() {
+export function AfterMoveFooter({ drafts: givenDrafts }: { drafts?: DraftState | null }) {
   const review = useReview();
   const move = review.move;
-  const [drafts, setDrafts] = useState<DraftState | null>(null);
+  // 이사 기록 상세처럼 부모가 이미 초안 목록을 불러왔으면 그것을 쓰고 다시 요청하지 않는다.
+  const external = givenDrafts !== undefined;
+  const [ownDrafts, setDrafts] = useState<DraftState | null>(null);
+  const drafts = external ? givenDrafts : ownDrafts;
   const [pdfNotice, setPdfNotice] = useState<PdfNoticeState | null>(null);
   const [contractNotice, setContractNotice] = useState<PdfNoticeState | null>(null);
   const [contractBusy, setContractBusy] = useState(false);
 
   useEffect(() => {
-    if (!move) return;
+    if (!move || external) return;
     let active = true;
     // 실패해도 버튼은 비활성으로 두고, 누르면 이유를 알려준다.
     listContractDrafts(move.move_id, move.guest_token).then(list => { if (active) setDrafts(toDraftState(list)); }).catch(() => { if (active) setDrafts(null); });
     return () => { active = false; };
-  }, [move]);
+  }, [move, external]);
   const finalContract = finalDraft(drafts);
 
   // 이사 유형은 이사 전 채팅을 한 탭(sessionStorage)에만 저장된다. 새 탭·다른 기기에서 연 이사 기록에는 없으므로,
