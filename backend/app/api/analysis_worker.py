@@ -7,6 +7,7 @@ import json
 import secrets
 import shutil
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Annotated
 
@@ -24,6 +25,9 @@ WORKER_RESPONSES = {
     401: {"description": "AI 워커 인증 키가 없거나 유효하지 않음"},
     503: {"description": "AI 워커 연동이 꺼져 있음"},
 }
+# ffmpeg runs started at once when capturing a result's photos.
+PHOTO_WORKERS = 4
+
 router = APIRouter(
     prefix="/api/v1/internal/analyses", tags=["internal: AI 분석기"],
     responses=WORKER_RESPONSES,
@@ -176,11 +180,18 @@ def save_with_photos(
     capture = request.app.state.snapshot_capture
     staging = storage.snapshot_staging(move_id, job_id)
     try:
-        for number, (video, item_id, snapshot) in enumerate(photos, start=1):
+        def take(number: int, video: Path, snapshot: dict) -> None:
+            capture.capture(video, snapshot["time_ms"], staging / f"{number}.jpg",
+                            snapshot.get("bbox"), outline=snapshot.get("outline"),
+                            frame_size=snapshot.get("frame_size"))
+
+        # Each photo is its own ffmpeg run, so several at once (an analysis sends up to ~50).
+        with ThreadPoolExecutor(max_workers=PHOTO_WORKERS) as pool:
+            futures = [pool.submit(take, number, video, snapshot)
+                       for number, (video, _, snapshot) in enumerate(photos, start=1)]
+        for number, ((_, item_id, snapshot), future) in enumerate(zip(photos, futures), start=1):
             try:
-                capture.capture(video, snapshot["time_ms"], staging / f"{number}.jpg",
-                                snapshot.get("bbox"), outline=snapshot.get("outline"),
-                                frame_size=snapshot.get("frame_size"))
+                future.result()
             except SnapshotFailed as exc:
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT,
