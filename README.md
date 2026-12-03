@@ -10,7 +10,7 @@
 
 - 저장소: https://github.com/OSS-team-A/jimssak
 - API 서버: https://api.kyooo.shop (API 문서: `/docs`)
-- 웹 서비스: (배포 주소 추가 예정)
+- 웹 서비스: https://jimssak.netlify.app/
 
 ---
 
