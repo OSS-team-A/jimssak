@@ -16,6 +16,8 @@ measurement job (for testing with a known video). ``--once`` handles at most one
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import logging
 import os
 import tempfile
@@ -120,14 +122,62 @@ def default_measure(device: str = "auto") -> Callable:
     return measure
 
 
+class ResultCache:
+    """Completed results by video file, so the very same file is not analyzed twice.
+
+    The key is the file's SHA-256 plus ``version`` (set it to the analyzer's code and model
+    version, so a new analyzer does not reuse old results). Only the same bytes match: a video
+    that was re-encoded or filmed again is analyzed as usual.
+    """
+
+    def __init__(self, folder: Path, version: str):
+        self.folder = Path(folder)
+        self.version = version
+
+    def key(self, path: Path) -> str:
+        digest = hashlib.sha256()
+        with open(path, "rb") as handle:
+            for block in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(block)
+        return hashlib.sha256(f"{self.version}:{digest.hexdigest()}".encode()).hexdigest()
+
+    def get(self, key: str) -> dict | None:
+        path = self.folder / f"{key}.json"
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def put(self, key: str, body: dict) -> None:
+        if body.get("status") != "completed":
+            return
+        self.folder.mkdir(parents=True, exist_ok=True)
+        temp = self.folder / f"{key}.tmp"
+        temp.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+        temp.replace(self.folder / f"{key}.json")
+
+
+def _reuse(cached: dict, job: dict) -> dict:
+    """A stored result sent for another job: its IDs, and photo addresses left to the backend."""
+    body = json.loads(json.dumps(cached))
+    body["analysis_id"] = job["analysis_id"]
+    body["video"] = {**body.get("video", {}), "video_id": job["video_id"]}
+    for item in body.get("items", []):
+        for shot in item.get("snapshots", []):
+            shot["image_url"] = None
+    return body
+
+
 class Worker:
     def __init__(self, backend: Backend, recognizer: Recognizer, measure: Callable, *,
-                 region: str = "kr", work_dir: Path | None = None):
+                 region: str = "kr", work_dir: Path | None = None,
+                 cache: ResultCache | None = None):
         self.backend = backend
         self.recognizer = recognizer
         self.measure = measure
         self.region = region
         self.work_dir = work_dir
+        self.cache = cache
 
     def _fail(self, job: dict, code: str) -> dict:
         message, retryable = FAILURES[code]
@@ -140,6 +190,14 @@ class Worker:
         with tempfile.TemporaryDirectory(dir=self.work_dir) as folder:
             path = self.backend.download(job, Path(folder))
             self.backend.progress(analysis_id, 0.05)
+            key = self.cache.key(path) if self.cache else None
+            cached = self.cache.get(key) if key else None
+            if cached is not None:
+                body = _reuse(cached, job)
+                self.backend.submit(analysis_id, body)
+                log.info("%s: same video as before, stored result sent (%d items)",
+                         analysis_id, len(body["items"]))
+                return body
             try:
                 recognition = self.recognizer(path)
             except NoFurniture:
@@ -161,6 +219,8 @@ class Worker:
                     log.exception("measurement failed for %s", analysis_id)
                     body = self._fail(job, "measurement_failed")
         self.backend.submit(analysis_id, body)
+        if key:
+            self.cache.put(key, body)
         log.info("%s: %s, %d items", analysis_id, body["status"], len(body["items"]))
         return body
 
@@ -230,6 +290,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--device", choices=("auto", "mps", "cpu", "cuda"), default="auto")
     parser.add_argument("--poll", type=float, default=5.0, help="seconds between checks")
     parser.add_argument("--once", action="store_true", help="handle at most one job")
+    parser.add_argument("--result-cache", type=Path,
+                        default=os.environ.get("ANALYSIS_RESULT_CACHE_DIR") or None,
+                        help="keep completed results here and reuse them for the same file")
     args = parser.parse_args(argv)
     if not args.key:
         parser.error("--key or ANALYSIS_WORKER_KEY is required")
@@ -237,8 +300,11 @@ def main(argv: list[str] | None = None) -> int:
     recognizer = (load_recognizer(args.recognizer) if args.recognizer
                   else prepared_job(args.prepared_job))
     with httpx.Client(base_url=args.server, timeout=60) as client:
+        cache = (ResultCache(args.result_cache,
+                             os.environ.get("ANALYSIS_RESULT_CACHE_VERSION", "unversioned"))
+                 if args.result_cache else None)
         worker = Worker(Backend(client, args.key), recognizer, default_measure(args.device),
-                        region=args.region)
+                        region=args.region, cache=cache)
         if args.once:
             body = worker.run_once()
             log.info("no job waiting" if body is None else f"sent {body['status']}")

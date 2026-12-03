@@ -89,6 +89,12 @@ def _recognize_in(video_path: Path, video_id: str, weights: str, work: Path) -> 
             ["--max-frames", os.environ["JIMSSAK_AI1_MAX_FRAMES"]]
             if os.environ.get("JIMSSAK_AI1_MAX_FRAMES")
             else []
+        )
+        # 속도: N프레임마다 하나만 탐지·추적(1 = 모든 프레임)
+        + (
+            ["--vid-stride", os.environ["JIMSSAK_AI1_VID_STRIDE"]]
+            if os.environ.get("JIMSSAK_AI1_VID_STRIDE")
+            else []
         ),
         check=True,
         cwd=PROJECT_ROOT,
@@ -119,8 +125,23 @@ def _recognize_in(video_path: Path, video_id: str, weights: str, work: Path) -> 
     else:
         items = run / "items.csv"  # 재등장 연결 없음: 트랙 = 측정 단위
     return build_measurement_input(
-        run, items, video_id, embeddings_npz=emb, relink_threshold=thr if head else None
+        run, items, video_id, embeddings_npz=emb, relink_threshold=thr if head else None,
+        cfg=_speed_cfg(),
     )
+
+
+def _speed_cfg() -> dict:
+    """AI 2 측정 속도 조절(환경 변수, 없으면 ai2_adapter 기본값).
+    JIMSSAK_AI1_VIEWS_PER_ITEM: 물건마다 보내는 장면 수,
+    JIMSSAK_AI1_MAX_VIEW_FRAMES: 보내는 프레임 상한,
+    JIMSSAK_AI1_POSE_STRIDE: AI 2가 카메라 위치를 추적할 프레임 간격(기본 12)."""
+    cfg = {}
+    for env, key in (("JIMSSAK_AI1_VIEWS_PER_ITEM", "views_per_item"),
+                     ("JIMSSAK_AI1_MAX_VIEW_FRAMES", "max_annotated_frames"),
+                     ("JIMSSAK_AI1_POSE_STRIDE", "pose_stride")):
+        if os.environ.get(env):
+            cfg[key] = int(os.environ[env])
+    return cfg
 
 
 def recognize(video_path: Path):
