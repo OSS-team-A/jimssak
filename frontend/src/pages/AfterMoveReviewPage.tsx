@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { closeAfterList, navigate, openAfterAnalysis, routes } from '../app/routes';
+import { closeAfterList, navigate, openAfterAnalysis, openAfterCapture, routes } from '../app/routes';
 import { markAfterListChecked } from '../features/afterChat';
 import { Button } from '../components/common/Button';
 import { ApiError } from '../api/client';
 import confirmIcon from '../assets/after-review-confirm.svg';
 import questionIcon from '../assets/after-review-question-bg.svg';
 import questionMark from '../assets/after-review-question-mark.svg';
-import { checkComparisonItem, getComparison, retryComparison, type Comparison } from '../api/comparison';
+import { checkComparisonItem, getComparison, type Comparison } from '../api/comparison';
 import { getInventory } from '../api/moves';
 import { AnalysisPhoto } from '../components/common/AnalysisPhoto';
 import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
@@ -71,13 +71,6 @@ export function AfterMoveReviewPage() {
     else navigate(routes.afterChat);
   }
 
-  async function retry() {
-    if (!move || !comparison?.comparison_id || saving) return;
-    setSaving(true);
-    try { setComparison(await retryComparison(move.move_id, move.guest_token, comparison.comparison_id)); setError(''); setRetryKey(key => key + 1); }
-    catch { setError('비교를 다시 시작하지 못했어요. 영상을 확인해 주세요.'); }
-    finally { setSaving(false); }
-  }
 
   const items = comparison?.items ?? [];
   const total = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -121,7 +114,8 @@ export function AfterMoveReviewPage() {
       {error && <p role="alert">{error} <button type="button" onClick={() => setRetryKey(key => key + 1)}>다시 불러오기</button></p>}
       {!comparison.reviewed_at && <Button onClick={finish} disabled={saving}>확인했어요</Button>}
     </div> : <div className="review-gate"><p>{error || (loading ? '이사 후 목록을 불러오고 있어요.' : comparison?.status === 'failed' ? comparison.error?.message || '이사 후 영상 비교에 실패했어요.' : comparison?.status === 'queued' || comparison?.status === 'running' ? '이사 후 영상을 비교하고 있어요.' : '이사 후 영상 비교 결과가 아직 없어요.')}</p>
-      {!loading && <Button variant="secondary" onClick={() => error.includes('만료') ? navigate(routes.login) : comparison?.status === 'failed' && comparison.error?.retryable ? void retry() : setRetryKey(key => key + 1)}>{error.includes('만료') ? '로그인하기' : comparison?.status === 'failed' && comparison.error?.retryable ? '다시 분석하기' : '다시 확인하기'}</Button>}
+      {/* 비교에 실패하면 같은 영상을 다시 분석하지 않고 다시 촬영·업로드하게 한다(분석 화면과 동일). */}
+      {!loading && <Button variant="secondary" onClick={() => error.includes('만료') ? navigate(routes.login) : !error && comparison?.status === 'failed' ? openAfterCapture() : setRetryKey(key => key + 1)}>{error.includes('만료') ? '로그인하기' : !error && comparison?.status === 'failed' ? '영상 다시 촬영하기' : '다시 확인하기'}</Button>}
     </div>}
   </main>;
 }

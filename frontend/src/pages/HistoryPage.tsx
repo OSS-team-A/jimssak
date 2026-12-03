@@ -162,7 +162,8 @@ export function HistoryDetailPage() {
       </>}
     </div>
     <div className="review-chat-bottom history-detail-bottom">
-      <AfterMoveFooter />
+      {/* 하단 버튼은 지금 연 이사를 저장한 뒤(loaded)에 그린다. 먼저 그리면 이전에 본 이사 기준으로 동작한다. */}
+      {loaded && <AfterMoveFooter drafts={drafts} />}
       <div className="review-chat-input"><span>수정할 내용을 알려주세요</span><button type="button" aria-label="채팅으로 돌아가기" onClick={() => navigate(routes.chat)}><img src={sendIcon} alt="" /></button></div>
       <p>문서는 목록과 이사 조건을 확인한 뒤 만들 수 있어요</p>
     </div>

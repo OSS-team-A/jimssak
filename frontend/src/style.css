@@ -3,6 +3,8 @@
 html { -webkit-tap-highlight-color: transparent; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+/* 최종 업체 이름·금액은 길게 눌러 복사할 수 있게 둔다(업체 제안 카드는 버튼이라 제외). */
+.history-final-vendor p { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 :focus:not(:focus-visible) { outline: none; }
 body { margin: 0; min-width: 280px; background: #fff; color: var(--color-text); font-family: Pretendard, -apple-system, BlinkMacSystemFont, sans-serif; }
 .demo-page { max-width: 850px; margin: auto; padding: 72px 24px; }
