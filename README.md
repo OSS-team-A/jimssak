@@ -194,6 +194,7 @@ python -m uvicorn backend.app.main:app --reload --port 8000
 
 | 변수 | 용도 | 비어 있으면 |
 |---|---|---|
+| `CORS_ORIGINS` | API를 부를 수 있는 프론트엔드 주소 (JSON 배열, 끝에 `/` 없이). 서버에는 배포한 프론트 주소를 추가 | `localhost:5173`, `127.0.0.1:5173`만 허용 |
 | `DATABASE_URL` | PostgreSQL 주소 (기본값이 위 DB와 맞음) | — |
 | `ANALYSIS_WORKER_KEY` | AI 분석기 인증 키 (분석기와 같은 값) | 분석기 연결 꺼짐 |
 | `ANALYSIS_DEMO` | `true`면 분석기 없이 고정 샘플 결과 | — |
@@ -201,6 +202,8 @@ python -m uvicorn backend.app.main:app --reload --port 8000
 | `DATA_GO_KR_SERVICE_KEY` | 건축물대장 조회 | 건물 조회 건너뜀 |
 | `KAKAO_REST_API_KEY` | 좌표·도로 거리 | 거리 계산 실패로 기록 |
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | 채팅형 목록 확인 | 채팅 제안 꺼짐 |
+| `OFFERS_DEMO` | `true`면 견적 요청에 데모 업체 3곳이 몇 초 뒤 답함 (`"demo": true` 표시) | — |
+| `VENDOR_API_KEY` | 업체가 견적을 보내는 내부 API(`X-Vendor-Key`) 인증 키 | 업체 연동 503 |
 
 ### 프론트엔드 실행 (새 터미널)
 
