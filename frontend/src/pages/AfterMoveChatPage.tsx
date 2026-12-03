@@ -3,7 +3,7 @@ import { BrandHeader } from '../components/common/BrandHeader';
 import { Button } from '../components/common/Button';
 import { ApiError } from '../api/client';
 import { checkComparisonItem, completeComparison, getComparison, sendComparisonChat, type Comparison } from '../api/comparison';
-import { navigate, openAfterAnalysis, openAfterListFromChat, routes } from '../app/routes';
+import { navigate, openAfterAnalysis, openAfterList, routes } from '../app/routes';
 import { afterIntro, checkLabel, concernItems, loadAfterChat, saveAfterChat, type AfterChatState } from '../features/afterChat';
 import { useReview } from '../features/review';
 import { AfterMoveFooter } from '../components/review/AfterMoveFooter';
@@ -142,7 +142,7 @@ export function AfterMoveChatPage() {
         <Avatar />
         <h1>{intro.title}</h1>
         <p className="review-chat-intro">{intro.lines.map((line, index) => <span key={index}>{line}{index < intro.lines.length - 1 && <br />}</span>)}</p>
-        <button className="review-summary" type="button" onClick={openAfterListFromChat}>
+        <button className="review-summary" type="button" onClick={openAfterList}>
           <span className="review-summary-title">이삿짐 목록<img src={chevronIcon} alt="" /></span>
           {[...open, ...items.filter(item => !open.includes(item))].slice(0, 5).map(item => <span className="review-summary-row" key={item.item_id}><span>{item.label_ko}</span><strong>{item.quantity}개</strong><img src={rowChevronIcon} alt="" /></span>)}
           {items.length === 0 && <span className="review-summary-empty">비교할 물품이 없어요.</span>}
