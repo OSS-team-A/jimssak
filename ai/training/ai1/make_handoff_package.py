@@ -45,8 +45,16 @@ EXCLUDE_SUB = {
     ("models", "pretrained"),
     ("data", "label_drafts"),
 }
-# 직접 라벨에 쓴 360도 영상 원본은 서버에 보내지 않음(뽑은 프레임 42장만 data/own_labels로 감)
-EXCLUDE_FILES = {"logs_smoke_local.txt", "Jimssak_360_Room_Photoreal.mp4"}
+EXCLUDE_FILES = {"logs_smoke_local.txt"}
+# data/input_videos에서는 프로필(configs/profiles/*.yaml)의 input_video로 적힌 영상만 보낸다.
+# 직접 라벨에 쓴 영상 원본(검수한 프레임만 data/own_labels로 감)과 서비스 경로 평가에만 쓴 방 영상은
+# 서버에 보내지 않는다.
+PROFILE_VIDEOS = {
+    line.split(":", 1)[1].strip().replace("\\", "/").rsplit("/", 1)[-1]
+    for prof in (ROOT / "configs" / "profiles").glob("*.yaml")
+    for line in prof.read_text(encoding="utf-8").splitlines()
+    if line.startswith("input_video:")
+}
 EXCLUDE_PREFIX = ("annotations/match_review_B0_local_cpu_",)
 
 
@@ -58,6 +66,8 @@ def keep(rel: Path) -> bool:
     if any(p in EXCLUDE_DIRS or p.startswith(".venv") for p in parts):
         return False
     if len(parts) >= 2 and (parts[0], parts[1]) in EXCLUDE_SUB:
+        return False
+    if rel.parts[:2] == ("data", "input_videos") and rel.name not in PROFILE_VIDEOS:
         return False
     if rel.name in EXCLUDE_FILES or rel.as_posix().startswith(EXCLUDE_PREFIX):
         return False

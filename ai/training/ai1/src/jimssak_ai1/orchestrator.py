@@ -998,7 +998,7 @@ def _build_x5(c: Ctx) -> dict:
             out=x5,
             homeobjects_zip=hz if door else None,
             own=own,
-            add_names=["door"] if door else [],
+            add_names=(["door"] if door else []) + list(cfg.get("add_names") or []),
             link_tree=_link_tree,
         )
     if door:
@@ -1138,8 +1138,13 @@ def st_train_detection(c: Ctx):
                     )
         else:
             data_yaml = c.ds / ds / "data.yaml"
+        # init_weights: 이전 학습 가중치에서 이어 배우기(max6).
+        # 품목 수가 다르면 모양이 맞는 가중치만 옮기고 분류 머리는 새로 배운다
+        init = c.root / m["init_weights"] if m.get("init_weights") else c.pre / f"{m['name']}.pt"
+        if not init.is_file():
+            raise RuntimeError(f"시작 가중치가 없습니다: {init}")
         r = train_yolo(
-            weights=str(c.pre / f"{m['name']}.pt"),
+            weights=str(init),
             data_yaml=data_yaml,
             project=c.run / "models" / "yolo",
             name=f"lvis_{tag}",
@@ -1152,6 +1157,7 @@ def st_train_detection(c: Ctx):
         )
         r["val_mask_mAP50_95_best"] = _best_val(r["run_dir"])
         r["train_data"] = ds
+        r["init_weights"] = str(init)
         r["trainer"] = trainer.__name__ if trainer else "Ultralytics 기본"
         r["data_yaml"] = str(data_yaml)
         if trainer is not None:
@@ -2080,7 +2086,7 @@ def main(argv=None):
     ap.add_argument(
         "--profile",
         default="standard",
-        choices=["smoke", "standard", "full", "max", "max3", "max4", "max5"],
+        choices=["smoke", "standard", "full", "max", "max3", "max4", "max5", "max6"],
     )
     ap.add_argument("--resume", default=None, help="재개할 run 이름 또는 latest")
     ap.add_argument(

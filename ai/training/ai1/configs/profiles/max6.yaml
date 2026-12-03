@@ -1,0 +1,178 @@
+# max6: 시연 영상 맞춤 — 행거·제습기·선반 품목 추가 + 시연 영상 직접 라벨.
+# 2026-12-02 시연 영상을 max4 배포 경로로 돌리니 정답 8개 중 4개만 찾았다(행거·제습기·부엌 선반은 품목에 없고,
+# 책장은 품목에 있으나 못 잡음). 시연 영상 프레임을 라벨해 학습에 넣는다.
+#
+# 주의: 시연 영상 자체를 학습에 쓰므로, 이 모델의 시연 영상 결과는 '미리 본 영상'의 결과다. 일반 성능으로 말하지 않는다.
+#   일반 성능 확인은 같은 LVIS 시험·Open Images 시험·언니방 영상(학습에 안 씀)으로 max4와 비교한다.
+#
+# max4 → max6에서 바꾼 점
+# 1) [이어 배우기] 탐지 모델을 COCO 사전학습이 아니라 max4 m 최종 가중치에서 시작해 적은 epoch만 학습한다.
+#    품목 수가 24 → 27로 늘어 분류 머리는 새로 배운다(ultralytics가 모양이 맞는 가중치만 옮김).
+# 2) [새 품목] shelf(선반)·clothes_rack(행거)·dehumidifier(제습기). LVIS에 맞는 품목이 없어 직접 라벨로만 배운다.
+#    LVIS 사진 속 선반·행거는 라벨이 없어 '없음'으로 배울 수 있다 → 라벨 누락 보정(fed_unverified_weight 0.25)이 일부 줄여 준다.
+# 3) [직접 라벨] 360도 방(max5와 같은 42장, 3번 반복) + 시연 영상(사람 검수한 사진만, 5번 반복).
+# 4) [유지] 문(door)은 넣지 않는다(max5에서 현관문을 냉장고로 확정하는 문제가 커짐). 재식별은 max4와 같은 헤드 학습만
+#    (배포는 max4 재식별 헤드를 그대로 쓴다). 손상 학습은 생략.
+#
+profile: max6
+description: max6 — max4 m에서 이어 배우기 + 행거·제습기·선반 + 시연 영상 직접 라벨, max4와 같은 시험 비교
+
+input_video: data/input_videos/언니방영상.mp4
+input_video_id: unnie_room_01
+
+snapshot:
+  every_hours: 4
+
+gpu:
+  require_gpu: true
+  use_all_visible_gpus: true
+  monitor_interval_sec: 10
+
+# max 전처리 결과 재사용 (같은 프로젝트 폴더에서 실행할 때). 없으면 자동으로 새로 만든다.
+reuse_datasets:
+  from: data/datasets/max4_2cec51c3     # max4 서버 전처리 폴더(max4 state.json의 dataset_dir). 그 안의 링크는 max·max3 폴더를 가리킴
+  components: [lvis_seg, lvis_test_occ, crackseg, homeobjects, abo, wood_damage, occluder_bank, lvis_seg_occ, lvis_test_occ_real, lvis_seg_x4, oi_test]
+
+# max3 최종 가중치를 같은 테스트로 다시 채점 (파일이 없으면 생략하고 보고서에 기록)
+compare_previous:
+  label: max4
+  detection:
+    B1prev4_yolo11m-seg_occ_x4: models/trained/max4_20261128/B1_yolo11m-seg_occ_x4_best.pt
+  reid_head: models/trained/max4_20261128/B2_reid_head_best.pt   # 같은 시험으로 다시 채점 + 미세 조정의 시작점
+  wood: models/trained/max4_20261128/B4_wood_damage_det_best.pt
+
+lvis:                          # max(max)와 같아야 함 — 재사용·같은 테스트 사진의 전제 (tests/test_profile_max3.py가 확인)
+  use_train_json: true
+  use_coco_annotations: true
+  coco_images: zip
+  max_train_images: 200000
+  max_val_images: 3000
+  max_test_images: 100000
+  per_class_image_cap: 200000
+  min_train_instances: 40
+  min_test_instances: 5
+  download_workers: 32
+
+seg_models:                    # batch는 GPU 2장 합계 (DDP). 학습 세트는 lvis_seg_x5(max4 세트 + 새 품목 직접 라벨)
+  - {name: yolo11m-seg, epochs: 20, batch: 32, imgsz: 640, occlusion: true, tag_suffix: _x6, fed_unverified_weight: 0.25,
+     init_weights: models/trained/max4_20261128/B1_yolo11m-seg_occ_x4_best.pt}
+
+x5:                            # 학습 세트 = max4 세트 + 직접 라벨 (datasources/x5.py, 폴더 이름은 lvis_seg_x5 그대로)
+  enabled: true
+  door: false
+  add_names: [shelf, clothes_rack, dehumidifier]   # taxonomy.yaml 품목 코드. 모델 품목 24 → 27
+  own_labels:                  # label_draft.py to-coco 결과. 품목에 없는 이름(pc_tower·sink·stove·washing_machine 등)은 배경
+    - {coco: data/own_labels/photoreal360/coco.json, images: data/own_labels/photoreal360/images, repeat: 3, prefix: own_photoreal360_}
+    - {coco: data/own_labels/demo_room/coco.json, images: data/own_labels/demo_room/images, repeat: 5, prefix: own_demo_room_}
+
+fed_loss:                      # 라벨 누락 보정 (확인 안 된 품목의 '없다' 신호 가중치는 모델별 fed_unverified_weight)
+  enabled: true
+  unverified_weight: 0.0       # 모델에 값이 없을 때 기본
+
+openimages:
+  enabled: true
+  seed: 0
+  class_map:                   # 우리 품목: [Open Images 클래스 MID] (oidv7-class-descriptions.csv로 확인)
+    sofa: [/m/02crq1, /m/03m3pdh, /m/026qbn5, /m/0703r8]   # Couch, Sofa bed, Studio couch, Loveseat
+    drawer_chest: [/m/05kyg_]                              # Chest of drawers
+    cabinet: [/m/047j0r]                                   # Filing cabinet
+    microwave: [/m/0fx9l]                                  # Microwave oven
+    oven: [/m/029bxz]                                      # Oven
+    suitcase: [/m/01s55n]                                  # Suitcase
+    box: [/m/025dyy]                                       # Box
+  min_pred_iou: 0.6            # 공식 품질 추정값(PredictedIoU) 0.6 미만 마스크 제외 (train만)
+  max_images_per_class: 2000   # 소파·상자가 너무 많아지지 않게 품목당 최대 사진 수 (드문 품목부터 선택)
+  test: true                   # validation 수작업 마스크로 재현율 중심 시험(oi_test)
+  test_max_images_per_class: null
+  download_workers: 32
+  min_area_frac: 0.0002
+
+occlusion:
+  enabled: true
+  train_fraction: 0.3          # max와 같음
+  seed: 0
+  real_occluders:
+    enabled: true
+    train_prob: 0.5            # 가린 사본의 절반은 실제 물체 가림막, 절반은 max와 같은 합성 천
+    real_test: true            # 실제 물체 가림 테스트 추가
+    max_items: 3000
+    per_category_cap: 400
+    min_side: 48
+  rfs:
+    threshold: 0.03            # 학습 사진의 3% 미만에 나오는 품목이 든 사진을 반복
+    max_repeat: 3
+train_common:
+  patience: 15
+  optimizer: auto
+  cos_lr: true
+  seed: 0
+  workers: 12
+  save_period: 20
+  oom_retry: 3
+
+homeobjects:
+  enabled: true
+  train_det: false             # max 박스 탐지기 결과 사용, 재학습 안 함 (테스트 평가만)
+  det_model: {name: yolo11m, epochs: 100, batch: 32, imgsz: 640}
+  val_fraction: 0.1
+
+reid:
+  backbone: vit_base_patch14_dinov2.lvd142m
+  product_types: [CHAIR, SOFA, TABLE, LAMP, OTTOMAN, STOOL_SEATING, SUITCASE, HOME_FURNITURE_AND_DECOR, HOME, BED, DRESSER, SHELF, CABINET, DESK, BOOKCASE, LIGHT_FIXTURE, RUG]
+  min_images_per_item: 3
+  max_items: 12000
+  split: {train: 0.7, val: 0.1, test: 0.2}
+  epochs: 60
+  batch_items: 64
+  imgs_per_item: 3
+  lr: 0.001
+  weight_decay: 0.0001
+  embed_dim: 256
+  margin: 0.2
+  patience: 8
+  download_workers: 32
+  augment: {min_scale: 0.4, occlude_prob: 0.3}   # 일부만 보이는 모습 + 천으로 15~40% 가린 모습
+  same_type_batch_prob: 0.5                     # 배치의 절반은 같은 종류 상품끼리 (어려운 음성 쌍)
+  finetune:
+    enabled: false               # max6는 재식별을 바꾸지 않음(max4와 같은 헤드 학습만)
+
+tracking_bench:
+  n_val_sequences: 40
+  n_test_sequences: 100
+  frames_per_sequence: 150
+  out_size: [640, 384]
+  thr_grid_min: 0.3
+
+matching_bench:
+  n_val_scenarios: 300
+  n_test_scenarios: 1000
+  items_per_scenario: [8, 20]
+  missing_per_scenario: [0, 4]
+  unexpected_per_scenario: [0, 3]
+
+damage:
+  skip: true                   # max6는 손상 모델을 바꾸지 않음 → 학습·평가 생략(max4 가중치를 그대로 씀)
+  skip_reason: "max6는 손상 모델을 바꾸지 않음 — max4 가중치(models/trained/max4_20261128)를 그대로 쓴다"
+  crack_model: {name: yolo11s-seg, epochs: 80, batch: 64, imgsz: 640}
+  visa_categories: []          # 가구와 무관한 참고 실험 → max3에서는 생략
+  patchcore: {backbone: wide_resnet50_2, coreset_ratio: 0.01, imgsz: 256, max_train_images: 300}
+  change_bench: {n_val_pairs: 300, n_test_pairs: 600}
+  wood_defect:
+    enabled: true
+    coated: true
+    vsb_shards: 5
+    vsb_negative_keep_prob: 0.05
+    split: [0.7, 0.15, 0.15]
+    abo_negatives: {train: 800, val: 150, test: 400}   # ABO 정상 가구 사진(상품당 1장) — 손상 없음 예시·오경보 테스트
+    model: {name: yolo11m, epochs: 100, batch: 32, imgsz: 1024}   # max는 약 110 epoch에서 수렴
+
+llm_compare:                   # 서버에 ANTHROPIC_API_KEY가 없으면 '미측정'(사용자 PC에서 llm_compare.py)
+  n_images: 100
+  seed: 0
+  price_source: "Anthropic Claude API 모델 문서 기준(2026-11 확인, $/1M 토큰). 실행 전 공식 가격표로 재확인"
+  models:
+    - {id: claude-opus-5-5, effort: medium, fallbacks: true, max_tokens: 8000, price_per_mtok: {input: 4.0, output: 20.0}}
+    - {id: claude-haiku-5-5, effort: low, fallbacks: false, max_tokens: 4000, price_per_mtok: {input: 0.10, output: 0.50}}
+
+video:
+  vid_stride: 1
