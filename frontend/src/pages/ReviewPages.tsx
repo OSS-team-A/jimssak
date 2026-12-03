@@ -10,7 +10,7 @@ import { hasSession } from '../api/auth';
 import { ApiError } from '../api/client';
 import { closeInventory, navigate, openHistoryFromChat, routes } from '../app/routes';
 import { navigateReview, useReview, type ReviewDraft } from '../features/review';
-import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
+import { inventorySize } from '../features/inventoryMeasurements';
 import { downloadReviewPdf } from '../features/reviewPdf';
 import { downloadContractPdf } from '../features/contractPdf';
 import { createContractDraft, finalizeContractDraft, getContractDraft, getOfferRequest, listContractDrafts, listOffers, requestOffers, type OfferRequest, type VendorOffer } from '../api/offers';
@@ -147,8 +147,10 @@ function FinalizeDialog({ candidates, onFinalize, onLater, onClose }: { candidat
   </div></div>;
 }
 
-function EstimateConversation({ total, selected, pdfEnabled, onSelect, onPdf }: {
+function EstimateConversation({ total, estimateKey, selected, pdfEnabled, onSelect, onPdf }: {
   total: number;
+  /** 확정된 목록의 판(revision). 목록이 편집 중이면 null이고, 다시 확정되면 예상 비용을 새로 계산한다. */
+  estimateKey: number | null;
   selected: ReviewDraft['selectedMoveType'];
   pdfEnabled: boolean;
   onSelect: (type: NonNullable<ReviewDraft['selectedMoveType']>) => void;
@@ -164,17 +166,19 @@ function EstimateConversation({ total, selected, pdfEnabled, onSelect, onPdf }: 
     let move: { move_id: string; guest_token: string } | null = null;
     try { move = raw ? JSON.parse(raw) as { move_id: string; guest_token: string } : null; } catch { /* No active move. */ }
     if (!move) { setEstimateLoading(false); setEstimateError('이사 정보를 찾을 수 없어요.'); return; }
+    // 채팅으로 목록을 고치는 동안에는 목록이 확정 전이라 계산할 수 없다. 다시 확정되면 이 효과가 다시 돈다.
+    if (estimateKey === null) { setEstimate(null); setEstimateError(''); setEstimateLoading(true); return; }
     setEstimateLoading(true);
     void createMoveEstimate(move.move_id, move.guest_token).then(result => {
       if (active) { setEstimate(result); setEstimateError(''); }
     }).catch(cause => {
-      if (active) { setEstimate(null); setEstimateError(cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : '예상 비용을 계산하지 못했어요. 다시 시도해주세요.'); }
+      if (active) { setEstimate(null); setEstimateError(cause instanceof ApiError && cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : cause instanceof ApiError && cause.status === 409 ? cause.message : '예상 비용을 계산하지 못했어요. 다시 시도해주세요.'); }
     }).finally(() => { if (active) setEstimateLoading(false); });
     return () => { active = false; };
-  }, [retryEstimate]);
+  }, [retryEstimate, estimateKey]);
 
   const priceRange = (type: keyof EstimateCards) => {
-    if (!estimate) return estimateLoading ? '계산 중' : '비용 확인 전';
+    if (!estimate) return estimateKey === null ? '확인 중' : estimateLoading ? '계산 중' : '비용 확인 전';
     const prices = [estimate.ajd[type], estimate.yes2404[type]];
     const min = Math.min(...prices); const max = Math.max(...prices);
     const lowerWon = `${Math.floor(min / 10000)}만원`;
@@ -183,7 +187,7 @@ function EstimateConversation({ total, selected, pdfEnabled, onSelect, onPdf }: 
   };
   return <>
     <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
-    <h1>이사 유형별 예상 비용</h1><p>{estimate ? '확인한 이삿짐 목록과 이사 조건을 기준으로 비교했어요.' : estimateLoading ? '예상 비용을 계산하고 있어요.' : '예상 비용을 확인하지 못했어요. 확인한 목록으로 업체에 견적을 문의해 주세요.'}</p>
+    <h1>이사 유형별 예상 비용</h1><p>{estimate ? '확인한 이삿짐 목록과 이사 조건을 기준으로 비교했어요.' : estimateKey === null ? '바뀐 목록을 반영하면 예상 비용을 다시 계산해요.' : estimateLoading ? '예상 비용을 계산하고 있어요.' : '예상 비용을 확인하지 못했어요. 확인한 목록으로 업체에 견적을 문의해 주세요.'}</p>
     <div className="review-result-summary"><strong>검토한 이삿짐 {total}개</strong><p>목록과 이사 조건을 확인하고 있어요.</p></div>
     <div className="review-result-card"><strong>이사 유형</strong>
       {([
@@ -202,7 +206,7 @@ function EstimateConversation({ total, selected, pdfEnabled, onSelect, onPdf }: 
 }
 
 export function ChatPage() {
-  const { move, analysis, inventory, draft, loading, error, items, added, total, updateDraft, confirmList, prepareChat, setChatInventory, refreshInventory, retry } = useReview();
+  const { move, analysis, inventory, draft, loading, error, items, added, total, estimateKey, updateDraft, confirmList, prepareChat, setChatInventory, refreshInventory, retry } = useReview();
   const [message, setMessage] = useState('');
   const [pendingText, setPendingText] = useState('');
   const [chatError, setChatError] = useState('');
@@ -256,6 +260,13 @@ export function ChatPage() {
     }, 2500);
     return () => { active = false; window.clearInterval(timer); };
   }, [move, ready, step, offerRequest?.request_id, offerRequest?.status, offerRetry]);
+
+  // 예상 비용 단계부터는 목록이 확정돼 있어야 견적·명세서·업체 요청이 된다. 채팅은 보낼 때 목록을 편집 상태로
+  // 열기 때문에, 대화가 끝나고 반영 대기 중인 변경안도 없으면(되묻기·실패·취소 포함) 다시 확정한다.
+  useEffect(() => {
+    if (!ready || step < 5 || sending || draft?.pendingProposal || inventory?.status !== 'draft') return;
+    void confirmList();
+  }, [ready, step, sending, draft?.pendingProposal, inventory?.status]);
 
   async function onRequestOffers() {
     if (!move || offerBusy) return;
@@ -460,7 +471,6 @@ export function ChatPage() {
       setMessage('');
       setPendingText('');
       if (step === 4) void getMove(move.move_id, move.guest_token).then(setMoveSnapshot).catch(() => {});
-      if (step === 5 && ((advance && !proposalId) || savedInventory)) await confirmList();
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) void refreshInventory();
       setChatError(cause instanceof ApiError ? cause.status === 409 ? '목록 상태가 바뀌었어요. 같은 내용을 다시 보내주세요.' : cause.status === 401 ? '로그인이 만료됐어요. 다시 로그인해주세요.' : cause.message : '답변을 보내지 못했어요. 다시 시도해주세요.');
@@ -485,7 +495,6 @@ export function ChatPage() {
         answers: applied.advance && current.step <= 3 ? [...current.answers, { step: current.step, text: current.chatMessages.filter(entry => entry.step === current.step && entry.role === 'user').at(-1)?.content ?? '' }] : current.answers,
         step: applied.advance && current.step !== 0 && current.step !== 4 ? Math.min(current.step + 1, 5) : current.step,
       }));
-      if (step === 5 && applied.advance) await confirmList();
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
         updateDraft(current => ({ ...current, pendingProposal: null }));
@@ -505,7 +514,6 @@ export function ChatPage() {
       choices: [],
       step: advance ? current.step + 1 : current.step,
     }));
-    if (step === 5) void confirmList();
   }
 
   // 짐싹이 되묻는 중이면 단계 건너뛰기 대신 답변 후보(choices)나 입력창으로 답하게 한다.
@@ -655,7 +663,7 @@ export function ChatPage() {
         })()}
       </section>}
       {step >= 5 && <section className="review-chat-turn review-estimate-turn" data-chat-step="5">
-        <EstimateConversation total={total} selected={draft.selectedMoveType} pdfEnabled={canDownload} onSelect={type => updateDraft(current => ({ ...current, selectedMoveType: type }))} onPdf={onPdf} />
+        <EstimateConversation total={total} estimateKey={estimateKey} selected={draft.selectedMoveType} pdfEnabled={canDownload} onSelect={type => updateDraft(current => ({ ...current, selectedMoveType: type }))} onPdf={onPdf} />
         {chatExchange(5)}
         {shouldReask(5) && <div className="review-chat-reask">
           <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
@@ -781,7 +789,7 @@ export function InventoryPage() {
         {visibleItems.map((item, index) => <div className="review-inventory-item" key={item.item_id}>
           <div className="review-inventory-row is-toggle" onClick={() => toggleItem(item.item_id)}><small>{String(index + 1).padStart(2, '0')}</small><strong>{item.label_ko}</strong><div className="review-quantity" onClick={event => event.stopPropagation()}><button type="button" disabled={readOnly} onClick={() => decrease(item.item_id, item.label_ko, item.quantity, false)} aria-label={`${item.label_ko} 수량 줄이기`}><img src={inventoryMinusIcon} alt="" /></button><b>{pendingDelete?.id === item.item_id ? 0 : item.quantity}</b><button type="button" disabled={readOnly} onClick={() => void changeQuantity(item.item_id, item.quantity + 1)} aria-label={`${item.label_ko} 수량 늘리기`}><img src={inventoryPlusIcon} alt="" /></button></div><span>{inventorySize(item)}</span><button className={`review-expand${expanded === item.item_id ? ' is-open' : ''}`} type="button" onClick={event => { event.stopPropagation(); toggleItem(item.item_id); }} aria-label={`${item.label_ko} 상세 ${expanded === item.item_id ? '닫기' : '보기'}`} aria-expanded={expanded === item.item_id} aria-controls={`inventory-detail-${item.item_id}`}><img src={inventoryChevronDown} alt="" /></button></div>
           <div id={`inventory-detail-${item.item_id}`} className={`review-inventory-collapsible${expanded === item.item_id ? ' is-open' : ''}`} aria-hidden={expanded !== item.item_id}>
-            <div className="review-inventory-collapsible-inner"><div className="review-inventory-detail"><AnalysisPhoto path={item.snapshots[0]?.image_url ?? null} active={openedItems.has(item.item_id)} label={item.label_ko} guestToken={move?.guest_token ?? ''} /><dl><dt>크기</dt><dd>{inventorySize(item)}</dd><dt>예상 무게</dt><dd>{inventoryWeight(item)}</dd><dt>분리 여부</dt><dd>{item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '분리 불필요'}</dd><dt>검토</dt><dd>{item.needs_review ? item.review_reasons.join(' · ') || '확인 필요' : '확인 완료'}</dd></dl></div></div>
+            <div className="review-inventory-collapsible-inner"><div className="review-inventory-detail"><AnalysisPhoto path={item.snapshots[0]?.image_url ?? null} active={openedItems.has(item.item_id)} label={item.label_ko} guestToken={move?.guest_token ?? ''} /><dl><dt>크기</dt><dd>{inventorySize(item)}</dd><dt>분리 여부</dt><dd>{item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '분리 불필요'}</dd><dt>검토</dt><dd>{item.needs_review ? item.review_reasons.join(' · ') || '확인 필요' : '확인 완료'}</dd></dl></div></div>
           </div>
         </div>)}
       </div>
@@ -793,11 +801,16 @@ export function InventoryPage() {
 }
 
 export function ResultPage() {
-  const { move, analysis, inventory, draft, loading, error, total, items, added, updateDraft, retry } = useReview();
+  const { move, analysis, inventory, draft, loading, error, total, items, added, estimateKey, updateDraft, confirmList, retry } = useReview();
   const [pdfNotice, setPdfNotice] = useState<PdfNoticeState | null>(null);
   const [contractNotice, setContractNotice] = useState<PdfNoticeState | null>(null);
   const ready = analysis?.status === 'completed' && !!draft;
   const canDownload = ready && !analysis?.demo && inventory?.status === 'confirmed' && total > 0 && !!draft.selectedMoveType;
+  // 채팅에서 편집 상태로 남은 목록은 반영 대기 중인 변경안이 없으면 다시 확정해 예상 비용을 계산한다.
+  useEffect(() => {
+    if (!ready || (draft?.step ?? 0) < 5 || draft?.pendingProposal || inventory?.status !== 'draft') return;
+    void confirmList();
+  }, [ready, draft?.step, draft?.pendingProposal, inventory?.status]);
   async function onPdf() {
     if (!move || !draft || !canDownload) {
       setPdfNotice({ kind: 'unavailable', message: pdfUnavailableReason(ready, !!analysis?.demo, inventory, total, draft?.selectedMoveType, true) });
@@ -812,7 +825,7 @@ export function ResultPage() {
   return <main className="app-page review-result-page"><BrandHeader />
     {ready ? <div className="review-result-body">
       {analysis?.demo && <p className="review-local-note" role="status">{demoNotice} 예시 결과로는 명세서를 만들 수 없어요.</p>}
-      <EstimateConversation total={total} selected={draft.selectedMoveType} pdfEnabled={canDownload} onSelect={type => updateDraft(current => ({ ...current, selectedMoveType: type }))} onPdf={onPdf} />
+      <EstimateConversation total={total} estimateKey={estimateKey} selected={draft.selectedMoveType} pdfEnabled={canDownload} onSelect={type => updateDraft(current => ({ ...current, selectedMoveType: type }))} onPdf={onPdf} />
     </div> : <ReviewGate loading={loading} error={error} hasMove={!!move} completed={analysis?.status === 'completed'} onRetry={retry} />}
     <div className="review-chat-bottom review-result-bottom">
       <ChatFooter canDownload={canDownload} onPdf={onPdf} result onContract={() => setContractNotice({ kind: 'unavailable', message: '명세서를 받은 뒤 채팅에서 업체 제안을 선택하면 계약서 초안을 받을 수 있어요.' })} />

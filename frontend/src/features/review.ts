@@ -53,6 +53,8 @@ export function useReview() {
   const [loading, setLoading] = useState(!!move);
   const [error, setError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
+  // 목록을 (다시) 확정할 때마다 올린다. 예상 비용은 확정된 목록 기준이라 이 값이 바뀌면 다시 계산한다.
+  const [confirmedRevision, setConfirmedRevision] = useState(0);
 
   useEffect(() => {
     if (!move) return;
@@ -76,7 +78,7 @@ export function useReview() {
     try {
       if (inventory?.status === 'confirmed') await unconfirmInventory(move.move_id, move.guest_token);
       await patchInventoryItem(move.move_id, move.guest_token, itemId, { quantity });
-      if (inventory?.status === 'confirmed') await confirmInventory(move.move_id, move.guest_token);
+      if (inventory?.status === 'confirmed') { await confirmInventory(move.move_id, move.guest_token); setConfirmedRevision(value => value + 1); }
       setInventory(await getInventory(move.move_id, move.guest_token));
       setError('');
     } catch { setError('수량을 저장하지 못했어요. 다시 시도해주세요.'); }
@@ -87,7 +89,7 @@ export function useReview() {
     try {
       if (inventory?.status === 'confirmed') await unconfirmInventory(move.move_id, move.guest_token);
       await deleteInventoryItem(move.move_id, move.guest_token, itemId);
-      if (inventory?.status === 'confirmed') await confirmInventory(move.move_id, move.guest_token);
+      if (inventory?.status === 'confirmed') { await confirmInventory(move.move_id, move.guest_token); setConfirmedRevision(value => value + 1); }
       setInventory(await getInventory(move.move_id, move.guest_token));
       setError('');
     } catch { setError('물품을 삭제하지 못했어요. 다시 시도해주세요.'); }
@@ -97,6 +99,7 @@ export function useReview() {
     if (!move) return false;
     try {
       await confirmInventory(move.move_id, move.guest_token);
+      setConfirmedRevision(value => value + 1);
       setInventory(await getInventory(move.move_id, move.guest_token));
       setError('');
       return true;
@@ -131,5 +134,6 @@ export function useReview() {
   const items = inventory?.items ?? [];
   const added: ReviewDraft['added'] = [];
   const total = inventory?.total_quantity ?? 0;
-  return { move, analysis, inventory, draft, loading, error, items, added, total, updateDraft, changeQuantity, removeItem, confirmList, prepareChat, setChatInventory, refreshInventory, retry: () => { setLoading(true); setRetryKey(key => key + 1); } };
+  const estimateKey = inventory?.status === 'confirmed' ? confirmedRevision : null;
+  return { move, analysis, inventory, draft, loading, error, items, added, total, estimateKey, updateDraft, changeQuantity, removeItem, confirmList, prepareChat, setChatInventory, refreshInventory, retry: () => { setLoading(true); setRetryKey(key => key + 1); } };
 }
