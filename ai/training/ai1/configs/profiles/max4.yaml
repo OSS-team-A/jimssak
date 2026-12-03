@@ -20,8 +20,8 @@
 profile: max4
 description: max4 — 라벨 누락 보정(연합 주석) + Open Images 윤곽 보충으로 가구 인식 개선, max3 모델과 같은 시험 비교
 
-input_video: data/input_videos/언니방영상.mp4
-input_video_id: unnie_room_01
+input_video: data/input_videos/dev_room_01.mp4
+input_video_id: dev_room_01
 
 snapshot:
   every_hours: 4

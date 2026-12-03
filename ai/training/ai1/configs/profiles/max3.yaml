@@ -20,8 +20,8 @@
 profile: max3
 description: max3 — 실제 물체 가림막·드문 품목 반복·가림 강인 재식별·정상 가구 오경보 측정, max 모델과 같은 시험 비교
 
-input_video: data/input_videos/언니방영상.mp4
-input_video_id: unnie_room_01
+input_video: data/input_videos/dev_room_01.mp4
+input_video_id: dev_room_01
 
 snapshot:
   every_hours: 4

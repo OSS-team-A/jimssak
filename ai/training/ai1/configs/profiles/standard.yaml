@@ -2,8 +2,8 @@
 profile: standard
 description: 발표용 실험 — 이사 물품 세그멘테이션(n,s), 실내 탐지(s), 재식별, 전후 매칭, 균열 세그멘테이션, PatchCore
 
-input_video: data/input_videos/언니방영상.mp4
-input_video_id: unnie_room_01
+input_video: data/input_videos/dev_room_01.mp4
+input_video_id: dev_room_01
 
 gpu:
   require_gpu: true          # GPU가 없으면 실패 (CPU 자동 전환 없음). 로컬 점검은 --allow-cpu

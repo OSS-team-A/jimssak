@@ -12,7 +12,7 @@
 ## 2. 기록 — `annotations/chatgpt_runs.csv`
 | 열 | 내용 |
 |---|---|
-| `chatgpt_run_id` | 예: `gpt_unnie_room_01_a` |
+| `chatgpt_run_id` | 예: `gpt_dev_room_01_a` |
 | `video_id` | 정답 CSV와 같은 값 |
 | `date` | 실행 날짜 |
 | `model_display_name` | 채팅창에 표시된 모델 이름 그대로 |
@@ -20,7 +20,7 @@
 | `input_mode` | `영상 업로드` 또는 `프레임 이미지` |
 | `n_frames_provided`, `frame_selection` | 프레임을 줬다면 장수와 선택 방법(예: 1초 간격 22장) |
 | `prompt_file` | 실제 사용한 프롬프트 파일 |
-| `response_file` | 응답 원문을 그대로 저장한 텍스트 파일 경로 (예: `annotations/chatgpt_raw/gpt_unnie_room_01_a.txt`) |
+| `response_file` | 응답 원문을 그대로 저장한 텍스트 파일 경로 (예: `annotations/chatgpt_raw/gpt_dev_room_01_a.txt`) |
 | `elapsed_time_note` | 사람이 잰 대략적인 응답 시간(선택). 토큰 비용은 기록하지 않는다 |
 
 ## 3. 응답 옮겨 적기 — `annotations/chatgpt_items.csv`

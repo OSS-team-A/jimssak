@@ -3,7 +3,7 @@
 # 책장은 품목에 있으나 못 잡음). 시연 영상 프레임을 라벨해 학습에 넣는다.
 #
 # 주의: 시연 영상 자체를 학습에 쓰므로, 이 모델의 시연 영상 결과는 '미리 본 영상'의 결과다. 일반 성능으로 말하지 않는다.
-#   일반 성능 확인은 같은 LVIS 시험·Open Images 시험·언니방 영상(학습에 안 씀)으로 max4와 비교한다.
+#   일반 성능 확인은 같은 LVIS 시험·Open Images 시험·개발용 방 영상(학습에 안 씀)으로 max4와 비교한다.
 #
 # max4 → max6에서 바꾼 점
 # 1) [이어 배우기] 탐지 모델을 COCO 사전학습이 아니라 max4 m 최종 가중치에서 시작해 적은 epoch만 학습한다.
@@ -17,8 +17,8 @@
 profile: max6
 description: max6 — max4 m에서 이어 배우기 + 행거·제습기·선반 + 시연 영상 직접 라벨, max4와 같은 시험 비교
 
-input_video: data/input_videos/언니방영상.mp4
-input_video_id: unnie_room_01
+input_video: data/input_videos/dev_room_01.mp4
+input_video_id: dev_room_01
 
 snapshot:
   every_hours: 4

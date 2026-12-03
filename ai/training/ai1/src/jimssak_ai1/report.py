@@ -727,7 +727,7 @@ def write_md(c, out: Path, figs: list[str]):
             ]
     L += _x4_section(c, cmp)
     L += [
-        "## 7. 입력 영상(언니방영상) 학습 전후 재분석",
+        "## 7. 입력 영상(개발용 방 영상) 학습 전후 재분석",
         "정답 목록이 없어 정확도는 **미측정**. 자동 확정 물품 수 비교:",
         md_table(rd(c.run / "video" / "video_item_counts_B0_B1_B2.csv")),
         "검수표: `video/match_review_B0.csv`, `video/match_review_B1.csv`. 최종 API JSON: "

@@ -2,8 +2,8 @@
 profile: full
 description: 확장 실험 — 세그멘테이션 n/s/m, 더 많은 LVIS 이미지, VisA 12개 범주
 
-input_video: data/input_videos/언니방영상.mp4
-input_video_id: unnie_room_01
+input_video: data/input_videos/dev_room_01.mp4
+input_video_id: dev_room_01
 
 gpu:
   require_gpu: true

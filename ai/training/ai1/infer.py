@@ -2,8 +2,8 @@
 """영상 1편에 대해 YOLO 분할 + BoT-SORT 추론을 실행하고 실행별 결과 폴더를 만든다.
 
 예) B0 기준선 (사전 학습 YOLO11n-seg + 기본 BoT-SORT)
-    python -u infer.py --video /workspace/jimssak_data/videos/언니방영상.mp4 --video-id
-    unnie_room_01 \
+    python -u infer.py --video /workspace/jimssak_data/videos/dev_room_01.mp4 --video-id
+    dev_room_01 \
         --label B0 --weights weights/yolo11n-seg.pt --device cuda:0
 
 결과: <output-root>/<label>/<run-name>/  (기존 폴더가 있으면 덮어쓰지 않고 실패)

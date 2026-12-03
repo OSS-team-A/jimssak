@@ -19,8 +19,8 @@
 profile: max5
 description: max5 — 재식별 미세 조정 + 문 품목 + 직접 라벨 42장, max4 모델과 같은 시험 비교
 
-input_video: data/input_videos/언니방영상.mp4
-input_video_id: unnie_room_01
+input_video: data/input_videos/dev_room_01.mp4
+input_video_id: dev_room_01
 
 snapshot:
   every_hours: 4

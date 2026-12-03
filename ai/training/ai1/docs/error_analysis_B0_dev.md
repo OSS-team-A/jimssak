@@ -1,6 +1,6 @@
-# B0 오류 분석 — 개발 영상(언니방영상, `unnie_room_01`) 예비 관찰
+# B0 오류 분석 — 개발 영상(개발용 방 영상, `dev_room_01`) 예비 관찰
 
-- 대상 실행: `runs/B0/local_cpu_unnie_room_01/` (개발 PC CPU, 사전 학습 YOLO11n-seg + 기본 BoT-SORT)
+- 대상 실행: `runs/B0/local_cpu_dev_room_01/` (개발 PC CPU, 사전 학습 YOLO11n-seg + 기본 BoT-SORT)
 - **아래 '관찰'은 대표 사진·결과 영상을 사람이(작성 에이전트가) 눈으로 본 것이며 정답이 아니다.**
   실제 판정·건수는 `ground_truth_items.csv`와 `match_review`를 사람이 작성한 뒤 `evaluate_list.py`로 확정한다.
 - 이 영상은 개발용이므로 여기서 본 오류로 설정을 고르더라도, 개선 입증은 독립 test 영상으로 한다.
