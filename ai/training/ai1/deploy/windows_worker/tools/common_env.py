@@ -33,7 +33,32 @@ DEFAULTS = {
     "POLL_SECONDS": "5",
     "REGION": "kr",
     "RELINK_THRESHOLD": "",
+    # 1이면 같은 영상 파일(바이트까지 같음)은 저장해 둔 결과를 다시 보낸다(분석 생략)
+    "RESULT_CACHE": "1",
+    # 속도 조절(비우면 기본값): AI 1이 몇 프레임마다 하나를 볼지,
+    # AI 2로 보낼 장면 수·카메라 추적 간격
+    # 3 = 3프레임마다 하나(2026-12-03 시연·언니방 영상: 찾은 물건 유지, 인식 시간 약 1/2.4)
+    "VID_STRIDE": "3",
+    "VIEWS_PER_ITEM": "",
+    "MAX_VIEW_FRAMES": "",
+    "POSE_STRIDE": "",
 }
+RESULT_CACHE_DIR = ROOT / "cache" / "results"
+# 결과를 다시 써도 되는지 가르는 버전에서 뺄 파일(사람이 고칠 수 있고 실행에 안 쓰임)
+NOT_IN_VERSION = {"README_KO.txt", "worker.env.example"}
+
+
+def package_version() -> str:
+    """묶음의 코드·모델 파일 SHA-256 목록(MANIFEST.json)으로 만든 버전. 새 묶음이면 바뀐다."""
+    import hashlib
+    import json
+
+    try:
+        files = json.loads((ROOT / "MANIFEST.json").read_text(encoding="utf-8"))["files"]
+    except (OSError, ValueError, KeyError):
+        return "unknown"
+    parts = sorted(f"{k}={v['sha256']}" for k, v in files.items() if k not in NOT_IN_VERSION)
+    return hashlib.sha256(";".join(parts).encode()).hexdigest()[:16]
 
 
 class ConfigError(Exception):
@@ -106,6 +131,19 @@ def build_env(cfg: dict, base: dict | None = None) -> dict:
             "ANALYSIS_WORKER_KEY": cfg["ANALYSIS_WORKER_KEY"],
         }
     )
+    for key, var in (("VID_STRIDE", "JIMSSAK_AI1_VID_STRIDE"),
+                     ("VIEWS_PER_ITEM", "JIMSSAK_AI1_VIEWS_PER_ITEM"),
+                     ("MAX_VIEW_FRAMES", "JIMSSAK_AI1_MAX_VIEW_FRAMES"),
+                     ("POSE_STRIDE", "JIMSSAK_AI1_POSE_STRIDE")):
+        if cfg.get(key):
+            env[var] = str(cfg[key])
+        else:
+            env.pop(var, None)
+    if cfg.get("RESULT_CACHE", "1") == "1":
+        env["ANALYSIS_RESULT_CACHE_DIR"] = str(RESULT_CACHE_DIR)
+        env["ANALYSIS_RESULT_CACHE_VERSION"] = package_version()
+    else:
+        env.pop("ANALYSIS_RESULT_CACHE_DIR", None)
     if cfg.get("RELINK_THRESHOLD"):
         env["JIMSSAK_AI1_RELINK_THRESHOLD"] = cfg["RELINK_THRESHOLD"]
     else:

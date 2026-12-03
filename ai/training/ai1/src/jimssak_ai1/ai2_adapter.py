@@ -424,6 +424,8 @@ def build_measurement_input(
         "pixel_rotation_ccw": 0,
         "views": views,
     }
+    if cfg.get("pose_stride"):  # AI 2 카메라 추적 프레임 간격(크면 빠르고 거칠다)
+        vi["pose_stride"] = int(cfg["pose_stride"])
     extra = {
         "schema": "jimssak.ai1_to_ai2.v1",
         "scale_from_original": round(s, 6),

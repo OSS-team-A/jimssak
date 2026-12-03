@@ -3,7 +3,7 @@
 
 이 묶음은 짐싹 서비스의 "AI 분석기"입니다. 이 PC에서 켜 두면 백엔드 서버(EC2)에 새 분석 작업이
 있는지 5초마다 물어보고, 있으면 영상을 받아 물건 인식(AI 1)과 크기 측정(AI 2)을 한 뒤 결과를
-백엔드로 보냅니다. 이 PC 쪽에서 포트를 열거나 공유기를 설정할 필요는 없습니다(이 PC가 먼저 접속).
+백엔드로 보냅니다. 이사 후 영상 비교 작업(이사 전·후 영상에서 같은 물건 찾기)도 같이 처리합니다. 이 PC 쪽에서 포트를 열거나 공유기를 설정할 필요는 없습니다(이 PC가 먼저 접속).
 
 
 준비물
@@ -29,6 +29,21 @@
        ANALYSIS_WORKER_KEY=받은키
    (SERVER_URL 은 백엔드 주소. 기본값 https://api.kyooo.shop 이 맞는지 백엔드 담당자에게 확인)
 4. selftest.bat 더블클릭 → "4 서버·키 ... 통과"가 나오면 키가 맞는 것
+
+
+새 묶음으로 바꾸기 (이미 설치해 둔 PC)
+-------------------------------------
+예전 묶음이 C:\jimssak_ai 에 있다고 할 때:
+1. 분석기를 멈춥니다: start.bat 창을 닫거나, 자동 시작으로 켰으면 stop.bat
+2. 예전 폴더 이름을 바꿔 둡니다: C:\jimssak_ai → C:\jimssak_ai_old (문제 생기면 되돌리기용)
+3. 새 zip을 풀고, 안에 있는 폴더를 예전과 똑같은 경로(C:\jimssak_ai)로 둡니다
+   (경로가 같아야 4번에서 옮긴 .venv 가 그대로 동작해요)
+4. 예전 폴더에서 두 가지를 새 폴더로 옮깁니다
+   - worker.env (키가 들어 있음)
+   - .venv 폴더 (설치된 패키지. 옮기면 setup.bat 을 다시 안 해도 됨)
+5. selftest.bat → 모두 "통과"면 끝. 실패하면 setup.bat 을 한 번 실행한 뒤 다시 selftest.bat
+6. start.bat (자동 시작을 쓰던 PC는 register_autostart.bat 을 한 번 더 실행)
+되돌리기: 분석기를 멈추고 두 폴더 이름을 다시 바꾼 뒤 start.bat
 
 
 시험 (작업 하나만)
@@ -64,8 +79,10 @@
 ----------
 - GPU를 못 쓰면 CPU로 바꾸지 않고 멈춥니다(CPU는 느려서 백엔드 10분 제한에 걸림)
 - 분석기 하나는 한 번에 영상 하나씩 처리합니다
+- 같은 영상 파일(바이트까지 같은 파일)을 다시 올리면 cacheesults 에 저장해 둔 결과를 바로 보냅니다
+  (끄기: worker.env 의 RESULT_CACHE=0. 새 묶음으로 바꾸면 예전 결과는 쓰지 않고 한 번 새로 분석)
 - 그래픽카드가 오래된 모델이라 점검 1번(장치)에서 실패하면 worker.env 의 TORCH_VARIANT=cu126 으로
   바꾸고 setup.bat 을 다시 실행해 보세요
 - 묶음 정보(코드 버전, 모델 출처, 파일 SHA-256): MANIFEST.json
-- 사용한 모델: AI 1 = 짐싹 학습 모델(YOLO11m-seg, max4 설정) + 재식별(DINOv2 ViT-B + max4 설정 헤드),
+- 사용한 모델: MANIFEST.json 의 ai1_models (세그멘테이션 모델 출처·SHA-256) + 재식별(DINOv2 ViT-B + 학습 헤드),
   AI 2 = Depth Anything V2 Metric Indoor Small (Apache-2.0)
