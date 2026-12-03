@@ -58,6 +58,11 @@ DEFAULTS = {
     # '표시만'이었으나 팀 분석기가 표시를 결과에 반영하지 않아 주방장 문짝이 이사 물품으로 나옴).
     # 뺀 그룹은 extra.excluded_builtin에 남는다. False로 두면 예전처럼 builtin_suspect 표시만.
     "exclude_builtin": True,
+    # 이 품목으로 잡힌 그룹은 주방 붙박이 가전으로 보고 뺀다(2026-12-03 사용자 확인).
+    # 국내 원룸에서 oven·dishwasher로 잡힌 것은 붙박이 오븐, 조리대의 인덕션·가스레인지,
+    # 조리대 밑 세탁기였다(모델에 인덕션·세탁기 품목이 없음). 뺀 그룹은 extra.excluded_builtin에
+    # 이유 kitchen_builtin_appliance로 남는다.
+    "kitchen_builtin_labels": ["oven", "dishwasher"],
     "edge_margin_px": 3,  # 원본 px. 박스가 가장자리에서 이 안이면 '잘림'
     "occluder_cover": 0.15,  # 다른 물체 마스크가 이 물체 박스 면적의 15% 이상을 덮으면 '가림 의심'
     "min_piece_area_px": 50,  # 이보다 작은 조각은 노이즈로 보고 무시(원본 px)
@@ -251,6 +256,11 @@ def build_measurement_input(
     excluded_builtin = []
     if cfg["exclude_builtin"]:  # 2026-12-01 사용자 결정: 붙박이 묶음은 측정·목록에 보내지 않음
         excluded_builtin = sorted(g for g in bi["item_to_unit"] if g in keep_g)
+        kitchen = set(cfg.get("kitchen_builtin_labels") or ())
+        for g in sorted(keep_g - set(excluded_builtin)):
+            if gcat.get(g) in kitchen:
+                excluded_builtin.append(g)
+                bi["reasons"].setdefault(g, []).append("kitchen_builtin_appliance")
         keep_g -= set(excluded_builtin)
     dropped_review = _filter_needs_review(
         run_dir / "frames.jsonl", tid2g, keep_g, gstatus, gcat, W0 * H0, cfg["review_filter"]
@@ -396,6 +406,17 @@ def build_measurement_input(
         relink_threshold,
         cfg["suggest_margin"],
     )
+    # 그룹(측정 단위)마다 외형 특징 평균 — 이사 후 비교에서 같은 물건을 짝짓는 데 쓴다
+    group_emb = {}
+    if embeddings_npz is not None and Path(embeddings_npz).is_file():
+        Z = np.load(embeddings_npz)
+        members = defaultdict(list)
+        for p, g in pid2g.items():
+            if g in keep_g and p in Z.files:
+                members[g].append(Z[p])
+        for g, zs in members.items():
+            z = np.mean(zs, axis=0)
+            group_emb[g] = [round(float(v), 5) for v in z / max(float(np.linalg.norm(z)), 1e-12)]
     vi = {
         "video_id": video_id,
         "path": str(man["video"]["path"]),
@@ -411,7 +432,7 @@ def build_measurement_input(
         "ai1_needs_review": low,
         # 붙박이로 보고 측정 입력에서 뺀 그룹(옮길 가구였다면 사용자가 되살려야 함)
         "excluded_builtin": [
-            {"group": g, "category": gcat.get(g), "unit": bi["item_to_unit"][g],
+            {"group": g, "category": gcat.get(g), "unit": bi["item_to_unit"].get(g),
              "reasons": bi["reasons"].get(g, [])}
             for g in excluded_builtin
         ],
@@ -423,6 +444,7 @@ def build_measurement_input(
         ],
         "link_suggestions": sugg,
         "group_tracks": {g: gtracks[g] for g in sorted(keep_g)},
+        "group_embeddings": group_emb,
         "incomplete_reasons": dict(reasons),
         "stats": dict(stats),
         "rules": {k: v for k, v in cfg.items()},

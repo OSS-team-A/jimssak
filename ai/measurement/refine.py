@@ -77,7 +77,7 @@ LABEL_KO = {
     "mattress": "매트리스", "ottoman": "오토만·푸프", "dishwasher": "식기세척기",
     "microwave": "전자레인지", "oven": "오븐", "air_conditioner": "에어컨", "mirror": "거울",
     "lamp": "조명·스탠드", "fan": "선풍기", "suitcase": "캐리어", "box": "상자",
-    "bicycle": "자전거", "piano": "피아노",
+    "bicycle": "자전거", "piano": "피아노", "clothes_rack": "행거", "dehumidifier": "제습기",
 }
 MISSING_REASON = {
     "width": "양 끝이 함께 보이지 않아 가로를 구하지 못했어요",

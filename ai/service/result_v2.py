@@ -23,6 +23,7 @@ from ai.measurement.standard_sizes import (
     QUALIFIER,
     STANDARDS,
 )
+from ai.service import photos
 
 SCHEMA_VERSION = "2.0"
 AXES = ("width", "depth", "height")
@@ -57,7 +58,8 @@ def _standard(track) -> dict | None:
     return {"code": codes[0]}
 
 
-def item(track, index: int, *, fps: float | None, confidence: float | None) -> dict:
+def item(track, index: int, *, fps: float | None, confidence: float | None,
+         views: dict[int, object] | None = None, frame_size=None) -> dict:
     label = canonical_label(track.label)
     review = review_track(track)
     reasons = list(review["review_reasons"])
@@ -66,7 +68,10 @@ def item(track, index: int, *, fps: float | None, confidence: float | None) -> d
     dims = {axis: (round(d.cm, 1) if (d := track.dimensions.get(axis)) else None)
             for axis in AXES}
     snapshots = []
-    if fps:
+    if fps and views and frame_size:
+        # The frames where the item shows best, cropped around it with its outline drawn.
+        snapshots = photos.snapshots(views, frame_size, fps)
+    if fps and not snapshots:
         snapshots = [{"time_ms": round(frame / fps * 1000), "image_url": None,
                       "frame_index": frame} for frame in snapshot_frames(track.frames)]
     body = {
@@ -100,8 +105,11 @@ def item(track, index: int, *, fps: float | None, confidence: float | None) -> d
 def completed(result: VideoResult, *, analysis_id: str, video_id: str,
               fps: float | None = None, duration_s: float | None = None,
               confidences: dict[str, float] | None = None, capture_source: str = "camera",
-              warnings: list[str] | None = None) -> dict:
+              warnings: list[str] | None = None, views=None, frame_size=None) -> dict:
+    """``views`` (the recognition's) and ``frame_size`` (its ``annotation_size_px``) let each
+    item's photos show the frames where it is seen best, with its outline."""
     confidences = confidences or {}
+    by_track = photos.views_by_track(views) if views else {}
     found = list(warnings or [])
     if result.intrinsics_source == "approximate_phone_fov":
         found.append(WARNINGS["approximate_phone_fov"])
@@ -113,7 +121,8 @@ def completed(result: VideoResult, *, analysis_id: str, video_id: str,
         "video": {"video_id": video_id,
                   "duration_s": round(duration_s, 2) if duration_s else None,
                   "capture_source": capture_source},
-        "items": [item(track, i, fps=fps, confidence=confidences.get(track.track_id))
+        "items": [item(track, i, fps=fps, confidence=confidences.get(track.track_id),
+                       views=by_track.get(track.track_id), frame_size=frame_size)
                   for i, track in enumerate(result.objects, start=1)],
         "warnings": sorted(set(found)),
         "error": None,

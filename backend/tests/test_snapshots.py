@@ -82,6 +82,24 @@ def test_photos_are_captured_at_the_reported_times(client, videos):
         assert client.get(f"{url}/analysis/photos/{name}", headers=headers).status_code == 404
 
 
+def test_outline_is_drawn_and_scaled_from_the_frame_size(client, videos):
+    url, headers, job = start(client, videos["room"])
+    # Measured in a half-size frame (160x120): the box and outline are scaled to 320x240.
+    shot = {"time_ms": 500, "bbox": [10, 10, 90, 70], "frame_size": [160, 120],
+            "outline": [[20, 20], [80, 20], [80, 60], [20, 60]]}
+    response = client.post(f"{WORKER}/{job['analysis_id']}/result", headers=KEY,
+                           json=result(job, [shot]))
+    assert response.status_code == 200, response.text
+    photo = client.get(f"{url}/analysis/photos/{job['analysis_id']}_1.jpg", headers=headers)
+    assert jpeg_size(photo.content) == (160, 120)
+    from io import BytesIO
+
+    from PIL import Image
+    image = Image.open(BytesIO(photo.content)).convert("RGB")
+    r, g, b = image.getpixel((20, 60))  # on the outline's left edge (40 - 20 crop offset)
+    assert g > 150 and b > 150 and r < 150  # the service's teal line
+
+
 def test_upright_phone_video_gives_upright_photos(client, videos):
     url, headers, job = start(client, videos["upright"])
     client.post(f"{WORKER}/{job['analysis_id']}/result", headers=KEY,

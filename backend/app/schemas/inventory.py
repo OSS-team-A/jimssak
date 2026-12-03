@@ -53,6 +53,12 @@ class ItemPatch(BaseModel):
 class InventoryItem(BaseModel):
     item_id: str
     source: Literal["demo", "ai", "user"]
+    label: str | None = Field(
+        default=None, description="AI가 찾은 물품 종류 코드. 사용자가 추가하면 null"
+    )
+    track_id: str | None = Field(
+        default=None, description="AI 분석 영상 안에서 이 물품의 ID(이사 후 비교에 씀)"
+    )
     label_ko: str
     quantity: int
     dimensions_cm: Dimensions

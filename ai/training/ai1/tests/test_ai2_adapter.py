@@ -219,3 +219,31 @@ def test_select_views_limits_frames():
     assert set(per) == {f"G{g:05d}" for g in range(30)}  # 모든 물건이 남음
     assert max(per.values()) <= 8 and min(per.values()) >= 1
     assert all(v["complete"] for v in out)  # 구간 안에 잘리지 않은 장면이 있으면 그것을 고름
+
+
+def test_kitchen_builtin_appliance_and_group_embeddings(tmp_path):
+    """oven·dishwasher로 잡힌 것(인덕션·세탁기 등 주방 붙박이)은 빼고, 그룹별 외형 특징을 남긴다."""
+    run = _make_run(tmp_path)
+    rows = []
+    for ln in (run / "frames.jsonl").read_text(encoding="utf-8").splitlines():
+        fr = json.loads(ln)
+        fr["detections"].append({"category": "oven", "conf": 0.6,
+                                 "box_xyxy": [2900, 1600, 3300, 2100],
+                                 "track_id": 40, "mask_polygons": [_rect(2900, 1600, 3300, 2100)]})
+        rows.append(json.dumps(fr))
+    (run / "frames.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    for name in ("items.csv", "relink.csv"):
+        with open(run / name, "a", encoding="utf-8") as f:
+            f.write("T00040,confirmed,oven,40,0.6,0,3\n")
+    z = {"T00010": np.array([1.0, 0, 0]), "T00011": np.array([0.8, 0.6, 0]),
+         "T00020": np.array([0, 0, 2.0])}
+    np.savez(run / "emb.npz", **z)
+    res = build_measurement_input(run, run / "relink.csv", "vid", embeddings_npz=run / "emb.npz")
+    ex = res["extra"]
+    oven = [e for e in ex["excluded_builtin"] if e["group"] == "T00040"]
+    assert oven and oven[0]["reasons"] == ["kitchen_builtin_appliance"] and oven[0]["unit"] is None
+    assert "T00040" not in res["confidences"]
+    emb = ex["group_embeddings"]
+    assert set(emb) == {"G00001", "T00020"}  # 보낸 그룹만(붙박이장·오븐 제외)
+    assert np.linalg.norm(emb["G00001"]) == pytest.approx(1.0, abs=1e-4)
+    assert emb["T00020"] == pytest.approx([0.0, 0.0, 1.0])

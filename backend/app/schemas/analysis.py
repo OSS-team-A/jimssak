@@ -25,6 +25,7 @@ MAX_ITEM_NAME_LENGTH = 50
 MAX_ITEM_NOTES_LENGTH = 500
 MAX_SNAPSHOTS_PER_ITEM = 3
 MAX_SNAPSHOTS = 200
+MAX_OUTLINE_POINTS = 200
 DimensionsStatus = Literal["estimated", "partial", "unavailable"]
 
 
@@ -77,6 +78,22 @@ class SubmittedSnapshot(Snapshot):
         description=(
             "물품 영역 [x1, y1, x2, y2]. 똑바로 세운 화면의 픽셀 기준. "
             "보내면 이 영역만 잘라내고, 없으면 전체 화면을 쓴다"
+        ),
+    )
+    outline: list[
+        Annotated[list[Annotated[int, Field(ge=0)]], Field(min_length=2, max_length=2)]
+    ] | None = Field(
+        default=None, min_length=3, max_length=MAX_OUTLINE_POINTS,
+        description=(
+            "물품 윤곽 [[x, y], ...]. `bbox`와 같은 좌표계. 보내면 사진에 윤곽을 칠해 "
+            "어떤 물건인지 보여 준다"
+        ),
+    )
+    frame_size: list[Annotated[int, Field(gt=0)]] | None = Field(
+        default=None, min_length=2, max_length=2,
+        description=(
+            "`bbox`·`outline` 좌표를 잰 화면 크기 [가로, 세로]. 실제 영상 크기와 다르면 "
+            "그 비율로 맞춘다. 없으면 실제 영상 픽셀로 본다"
         ),
     )
 

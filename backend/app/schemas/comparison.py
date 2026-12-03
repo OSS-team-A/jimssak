@@ -163,6 +163,16 @@ class ComparisonJobItem(BaseModel):
     label_ko: str
     quantity: int
     dimensions_cm: dict = Field(description="가로·깊이·높이(cm). 모르는 치수는 null")
+    track_id: str | None = Field(
+        default=None, description="첫 분석에서 이 물품의 ID. 사용자가 추가한 물품이면 null"
+    )
+    snapshots: list[dict] = Field(
+        default_factory=list,
+        description=(
+            "첫 분석의 사진 요청(`time_ms`, `frame_index`, `bbox` 등). "
+            "이사 전 영상에서 이 물품을 찾는 데 쓴다"
+        ),
+    )
 
 
 class ComparisonJob(BaseModel):
