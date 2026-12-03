@@ -30,7 +30,7 @@ export function AfterMoveFooter() {
   const finalContract = finalDraft(drafts);
 
   // 이사 유형은 이사 전 채팅을 한 탭(sessionStorage)에만 저장된다. 새 탭·다른 기기에서 연 이사 기록에는 없으므로,
-  // 최종 업체를 정했다면 그 계약서 초안의 이사 유형을 대신 쓴다.
+  // 최종 업체를 정했다면 그 계약서 초안의 이사 유형을 대신 쓴다. 그것도 없으면 PDF에 '확인 필요'로 적는다.
   const [contractMoveType, setContractMoveType] = useState<ReviewDraft['selectedMoveType']>(null);
   const finalDraftId = finalContract?.draft_id;
   useEffect(() => {
@@ -43,12 +43,10 @@ export function AfterMoveFooter() {
   }, [move, finalDraftId, review.draft?.selectedMoveType]);
   const moveType = review.draft?.selectedMoveType ?? contractMoveType;
 
-  const canDownload = review.analysis?.status === 'completed' && !review.analysis.demo && review.inventory?.status === 'confirmed' && review.total > 0 && !!review.draft && !!moveType;
+  const canDownload = review.analysis?.status === 'completed' && !review.analysis.demo && review.inventory?.status === 'confirmed' && review.total > 0 && !!review.draft;
   async function onPdf() {
     if (!move || !review.draft || !canDownload) {
-      setPdfNotice({ kind: 'unavailable', message: review.inventory?.status === 'confirmed' && !moveType
-        ? '이사 유형을 알 수 없어 명세서를 만들 수 없어요. 이사 전 채팅에서 최종 업체를 정했거나, 이사 유형을 고른 브라우저 탭에서 다시 시도해주세요.'
-        : '이사 전에 확정한 목록이 있어야 명세서를 받을 수 있어요.' });
+      setPdfNotice({ kind: 'unavailable', message: '이사 전에 확정한 목록이 있어야 명세서를 받을 수 있어요.' });
       return;
     }
     try {

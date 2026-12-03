@@ -148,7 +148,6 @@ export function drawPdfLogo(ctx: CanvasRenderingContext2D, logo: HTMLImageElemen
 }
 
 export async function downloadReviewPdf({ moveId, guestToken, draft, items, added }: PdfInput) {
-  if (!draft.selectedMoveType) throw new Error('이사 유형을 선택해주세요.');
   if (!items.some(item => item.quantity > 0) && !added.some(item => item.quantity > 0)) throw new Error('명세서에 담을 물품이 없어요.');
   const record = await getMove(moveId, guestToken);
   if (record.data.origin.status !== 'filled' || record.data.destination.status !== 'filled' || record.data.schedule.status !== 'filled') {
@@ -160,7 +159,8 @@ export async function downloadReviewPdf({ moveId, guestToken, draft, items, adde
     ...items.filter(item => item.quantity > 0).map(item => ({ label: item.label_ko, quantity: item.quantity, size: inventorySize(item), disassembly: item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '해당 없음', note: item.notes || item.review_reasons.join(', ') || '해당 없음' })),
     ...added.filter(item => item.quantity > 0).map(item => ({ label: item.label, quantity: item.quantity, size: '확인 필요', disassembly: '확인 필요', note: '직접 추가' })),
   ];
-  const moveType = { standard: '일반 이사', semi: '반포장 이사', full: '포장 이사' }[draft.selectedMoveType];
+  // 이사 후 다른 탭·기기에서 받으면 이사 유형을 알 수 없어 '확인 필요'로 적는다(이사 전 채팅은 유형을 고른 뒤에만 받을 수 있다).
+  const moveType = draft.selectedMoveType ? { standard: '일반 이사', semi: '반포장 이사', full: '포장 이사' }[draft.selectedMoveType] : '확인 필요';
   const schedule = record?.data.schedule.value;
   const date = schedule ? `${schedule.move_date} · ${schedule.start_time.slice(0, 5)}` : '입력되지 않음';
   // 물품이 9개를 넘으면 물품 표 아래로 줄을 이어 쓰고 그만큼 페이지를 길게 만든다(2쪽에 1~3번 항목을 다시 그리지 않는다).
