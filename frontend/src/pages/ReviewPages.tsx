@@ -8,7 +8,7 @@ import { applyMoveChat, sendMoveChat, type ChatReply } from '../api/chat';
 import { createMoveEstimate, type EstimateCards, type MoveEstimate } from '../api/estimates';
 import { hasSession } from '../api/auth';
 import { ApiError } from '../api/client';
-import { navigate, openHistoryFromChat, routes } from '../app/routes';
+import { closeInventory, navigate, openHistoryFromChat, routes } from '../app/routes';
 import { navigateReview, useReview, type ReviewDraft } from '../features/review';
 import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
 import { downloadReviewPdf } from '../features/reviewPdf';
@@ -78,10 +78,10 @@ function LinkArrow() {
   return <svg className="review-link-arrow" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 8 8 2M3.2 2H8v4.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
-export function ChatFooter({ canDownload, onPdf, onInventory, onContract, contractReady = false }: { canDownload: boolean; onPdf: () => void; result?: boolean; onInventory?: () => void; onContract?: () => void; contractReady?: boolean }) {
+export function ChatFooter({ canDownload, onPdf, onInventory, inventoryLabel = '이삿짐 목록 보러가기', onContract, contractReady = false }: { canDownload: boolean; onPdf: () => void; result?: boolean; onInventory?: () => void; inventoryLabel?: string; onContract?: () => void; contractReady?: boolean }) {
   return <div className="review-chat-footer">
     <div className="review-footer-tabs">
-      <button type="button" className="review-footer-inventory" onClick={onInventory ?? (() => navigateReview(routes.inventory))}><img src={listIcon} alt="" />이삿짐 목록 보러가기</button>
+      <button type="button" className="review-footer-inventory" onClick={onInventory ?? (() => navigateReview(routes.inventory))}><img src={listIcon} alt="" />{inventoryLabel}</button>
       <button type="button" className={canDownload ? 'review-pdf-ready' : ''} onClick={onPdf} aria-disabled={!canDownload}><img src={canDownload ? activeDownloadIcon : downloadIcon} alt="" />이삿짐 명세서 PDF 받기</button>
       <button type="button" className={contractReady ? 'review-contract-ready' : ''} onClick={onContract} aria-disabled={!contractReady}>{contractReady ? <img src={contractIcon} className="review-contract-icon" alt="" /> : <img src={contractDisabledIcon} className="review-contract-icon--disabled" alt="" />}업체 계약서 초안 받기</button>
     </div>
@@ -96,7 +96,7 @@ export function PdfNotice({ guest, notice, onClose }: { guest: boolean; notice: 
   </div></div>;
 }
 
-function ContractNotice({ notice, onClose }: { notice: PdfNoticeState; onClose: () => void }) {
+export function ContractNotice({ notice, onClose }: { notice: PdfNoticeState; onClose: () => void }) {
   const title = notice.kind === 'success' ? '계약서 초안이 도착했어요' : notice.kind === 'error' ? '계약서 초안을 만들지 못했어요' : '계약서 초안을 아직 받을 수 없어요';
   return <div className="review-dialog-backdrop" onClick={onClose}><div className="review-dialog review-pdf-dialog" role="dialog" aria-modal="true" aria-labelledby="contract-notice-title" onClick={event => event.stopPropagation()}>
     <h2 id="contract-notice-title">{title}</h2>
@@ -749,6 +749,8 @@ export function InventoryPage() {
     setExpanded(current => current === itemId ? null : itemId);
   };
   const [pendingDelete, setPendingDelete] = useState<{ id: string; label: string; added: boolean } | null>(null);
+  // 이사 후 화면에서 연 이사 전 확정 목록은 보기만 한다(수량을 바꾸면 확정이 풀린다).
+  const [readOnly] = useState(() => !!window.history.state?.inventoryReadOnly);
   const ready = analysis?.status === 'completed' && !!draft;
   const visibleItems = items.filter(item => item.quantity > 0);
 
@@ -768,23 +770,23 @@ export function InventoryPage() {
   }
 
   return <main className="app-page review-inventory-page">
-    <header className="sub-header"><strong>이삿짐 목록</strong><button type="button" onClick={() => navigateReview(routes.chat)} aria-label="목록 닫기"><img src={inventoryCloseIcon} alt="" /></button></header>
+    <header className="sub-header"><strong>이삿짐 목록</strong><button type="button" onClick={closeInventory} aria-label="목록 닫기"><img src={inventoryCloseIcon} alt="" /></button></header>
     {ready ? <div className="review-inventory-body">
       {error && <p className="review-local-note" role="alert">{error}</p>}
-      <div className="review-inventory-heading"><h1>이삿짐 목록</h1><span>검토중</span></div>
+      <div className="review-inventory-heading"><h1>이삿짐 목록</h1><span>{readOnly ? '확정' : '검토중'}</span></div>
       <p>{analysis?.demo ? '서버에서 제공한 예시 목록이에요.' : '영상 분석을 바탕으로 작성한 목록이에요.'}<br />{analysis?.demo ? '실제 영상 속 물품과 다를 수 있어요.' : '확인한 내용은 명세서에 반영돼요.'}</p>
       {analysis?.demo && <p className="review-local-note" role="status">예시 결과로는 명세서를 만들 수 없어요.</p>}
       <div className="review-inventory-stats"><span>품목 수 <strong>{visibleItems.length + added.filter(item => item.quantity > 0).length}종</strong></span><span>총 수량 <strong>{total}개</strong></span></div>
       <div className="review-inventory-table"><div className="review-inventory-table-head"><span>번호</span><span>품목</span><span>수량</span><span>예상 크기 (cm)</span></div>
         {visibleItems.map((item, index) => <div className="review-inventory-item" key={item.item_id}>
-          <div className="review-inventory-row is-toggle" onClick={() => toggleItem(item.item_id)}><small>{String(index + 1).padStart(2, '0')}</small><strong>{item.label_ko}</strong><div className="review-quantity" onClick={event => event.stopPropagation()}><button type="button" onClick={() => decrease(item.item_id, item.label_ko, item.quantity, false)} aria-label={`${item.label_ko} 수량 줄이기`}><img src={inventoryMinusIcon} alt="" /></button><b>{pendingDelete?.id === item.item_id ? 0 : item.quantity}</b><button type="button" onClick={() => void changeQuantity(item.item_id, item.quantity + 1)} aria-label={`${item.label_ko} 수량 늘리기`}><img src={inventoryPlusIcon} alt="" /></button></div><span>{inventorySize(item)}</span><button className={`review-expand${expanded === item.item_id ? ' is-open' : ''}`} type="button" onClick={event => { event.stopPropagation(); toggleItem(item.item_id); }} aria-label={`${item.label_ko} 상세 ${expanded === item.item_id ? '닫기' : '보기'}`} aria-expanded={expanded === item.item_id} aria-controls={`inventory-detail-${item.item_id}`}><img src={inventoryChevronDown} alt="" /></button></div>
+          <div className="review-inventory-row is-toggle" onClick={() => toggleItem(item.item_id)}><small>{String(index + 1).padStart(2, '0')}</small><strong>{item.label_ko}</strong><div className="review-quantity" onClick={event => event.stopPropagation()}><button type="button" disabled={readOnly} onClick={() => decrease(item.item_id, item.label_ko, item.quantity, false)} aria-label={`${item.label_ko} 수량 줄이기`}><img src={inventoryMinusIcon} alt="" /></button><b>{pendingDelete?.id === item.item_id ? 0 : item.quantity}</b><button type="button" disabled={readOnly} onClick={() => void changeQuantity(item.item_id, item.quantity + 1)} aria-label={`${item.label_ko} 수량 늘리기`}><img src={inventoryPlusIcon} alt="" /></button></div><span>{inventorySize(item)}</span><button className={`review-expand${expanded === item.item_id ? ' is-open' : ''}`} type="button" onClick={event => { event.stopPropagation(); toggleItem(item.item_id); }} aria-label={`${item.label_ko} 상세 ${expanded === item.item_id ? '닫기' : '보기'}`} aria-expanded={expanded === item.item_id} aria-controls={`inventory-detail-${item.item_id}`}><img src={inventoryChevronDown} alt="" /></button></div>
           <div id={`inventory-detail-${item.item_id}`} className={`review-inventory-collapsible${expanded === item.item_id ? ' is-open' : ''}`} aria-hidden={expanded !== item.item_id}>
             <div className="review-inventory-collapsible-inner"><div className="review-inventory-detail"><AnalysisPhoto path={item.snapshots[0]?.image_url ?? null} active={openedItems.has(item.item_id)} label={item.label_ko} guestToken={move?.guest_token ?? ''} /><dl><dt>크기</dt><dd>{inventorySize(item)}</dd><dt>예상 무게</dt><dd>{inventoryWeight(item)}</dd><dt>분리 여부</dt><dd>{item.disassembly_required == null ? '확인 필요' : item.disassembly_required ? '분리 필요' : '분리 불필요'}</dd><dt>검토</dt><dd>{item.needs_review ? item.review_reasons.join(' · ') || '확인 필요' : '확인 완료'}</dd></dl></div></div>
           </div>
         </div>)}
       </div>
       <div className="review-inventory-total"><strong>합계</strong><strong>{total}개</strong></div>
-      <div className="review-inventory-help"><strong>확인해 주세요</strong><p>• 크기는 가로 × 깊이 × 높이 순서의 추정값이에요.<br />• 무게와 분리 여부는 실제 물품 확인이 필요해요.<br />• 누락된 물품이나 두고 갈 물품은 채팅으로 알려주세요.</p><small>수정한 목록은 이사 기록에 저장돼요.</small></div>
+      <div className="review-inventory-help"><strong>확인해 주세요</strong><p>• 크기는 가로 × 깊이 × 높이 순서의 추정값이에요.<br />• 무게와 분리 여부는 실제 물품 확인이 필요해요.{!readOnly && <><br />• 누락된 물품이나 두고 갈 물품은 채팅으로 알려주세요.</>}</p>{readOnly ? <small>이사 전에 확정한 목록이에요. 이사 후에는 수정할 수 없어요.</small> : <small>수정한 목록은 이사 기록에 저장돼요.</small>}</div>
     </div> : <ReviewGate loading={loading} error={error} hasMove={!!move} completed={analysis?.status === 'completed'} onRetry={retry} />}
     {pendingDelete && <InventoryDeleteDialog label={pendingDelete.label} onCancel={() => setPendingDelete(null)} onConfirm={confirmDelete} />}
   </main>;
