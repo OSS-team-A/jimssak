@@ -535,6 +535,8 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .after-review-list .review-inventory-body > [role="alert"] { color: #f04452; }
 .after-review-list button:focus-visible { outline: none; }
 .after-review-list .review-inventory-item { background-color: #fff; transition: background-color 260ms ease-in-out; }
+/* 상태 배경은 화면(최대 430px) 양옆 끝까지 채우고, 내용 위치는 표 너비 그대로 둔다. */
+.after-review-list .review-inventory-item { --row-bleed: calc(min(50vw, 215px) - 50%); margin-inline: calc(-1 * var(--row-bleed)); padding-inline: var(--row-bleed); }
 .after-review-list .after-item-concern { background-color: #ffd8d8; }
 .after-review-list .after-item-concern .review-inventory-row { border-bottom-color: #e8cacd; }
 .after-review-detail { display: flex; flex-direction: column; gap: 12px; padding: 18px 16px; border-bottom: 1px solid #e5e8eb; background-color: #fff; transition: background-color 260ms ease-in-out; }
