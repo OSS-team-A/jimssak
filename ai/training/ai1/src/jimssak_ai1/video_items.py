@@ -28,8 +28,32 @@ from .tracking.bench import group_tracks
 
 SCHEMA_VERSION = "jimssak.item.v1"
 RELINK_MIN_THRESHOLD = 0.85
-RELINK_CLASS = {"television": "screen", "monitor": "screen"}
+# 같은 물건의 다른 이름(재등장 연결·같은 순간 합치기에서 한 묶음으로 본다).
+# 2026-12-02: 침대·매트리스 추가
+RELINK_CLASS = {"television": "screen", "monitor": "screen", "mattress": "bed"}
 DISPLAY_KO = {"television": "TV·모니터", "monitor": "TV·모니터"}
+# 같은 순간 같은 자리 중복 이름표 묶기(same_object_groups). 영상 3개(방 2·책상 1)에서 한 모니터에
+# monitor·television이 동시에 붙거나, 잘린 모습이 따로 잡혀 화면이 2~3번 세어진 것을 보고 넣음.
+# 2026-12-02 시연 영상: 침대·매트리스 4개, 등받이 두 개짜리 의자 2개,
+#   선반 윗칸까지 잡은 전자레인지 3개.
+# 수납장·상자는 넣지 않는다(문짝이 나란히 붙거나 상자를 쌓은 경우 실제로 여러 개).
+# 2026-12-03 시연 영상(max6): 행거 한 대가 3번(상자가 서로 97~99% 안에 듦)
+#   → 행거·선반·책장·제습기 추가.
+# cross_*: 이름이 다른 두 트랙도 같은 순간 상자가 거의 같으면(IoU ≥ cross_iou) 한 물건으로 본다.
+#   시연 영상에서 제습기 하나에 dehumidifier·lamp가 IoU 0.99로 함께 붙음. 수납장·상자는 제외
+#   (붙박이 줄 판정이 품목 이름을 쓰므로 섞지 않는다).
+SAME_OBJECT = {
+    "families": {"screen", "bed", "chair", "sofa", "microwave", "refrigerator", "desk", "table",
+                 "clothes_rack", "shelf", "bookshelf", "dehumidifier"},
+    "iou": 0.5,
+    "contain": 0.85,
+    "min_frames": 2,
+    "min_ratio": 0.5,
+    "cross_iou": 0.9,
+    "cross_skip": {"cabinet", "box"},
+}
+# 묶인 그룹의 이름: 이 이름이 묶음 안에 있으면 그것을 쓴다(매트리스 조각보다 침대 전체)
+FAMILY_NAME = {"bed": "bed"}
 
 
 def effective_relink_threshold(
@@ -59,6 +83,107 @@ def embed_tracks(run_dir: Path, embedder) -> dict[str, np.ndarray]:
     return E
 
 
+def _box_overlap(a, b) -> tuple[float, float]:
+    """(IoU, 작은 상자가 큰 상자 안에 든 비율)."""
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    aa = max(0.0, a[2] - a[0]) * max(0.0, a[3] - a[1])
+    ab = max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+    if inter <= 0 or min(aa, ab) <= 0:
+        return 0.0, 0.0
+    return inter / (aa + ab - inter), inter / min(aa, ab)
+
+
+def same_object_groups(run_dir: Path, tracks: dict, cfg: dict | None = None) -> list[dict]:
+    """같은 순간에 거의 같은 자리에 겹쳐 잡힌 트랙(같은 물건에 이름표가 두 개 붙은 경우)을 묶는다.
+
+    재등장 연결은 '같은 프레임에 함께 보인 두 트랙은 다른 물건'이라 이런 중복을 못 합친다.
+    같은 이름끼리는 cfg['families']의 품목만: 두 트랙이 함께 보인 프레임 중 상자 IoU ≥ iou 또는
+    작은 상자가 큰 상자 안에 contain 이상 들어간 프레임이 min_frames 이상이고 함께 보인 프레임의
+    min_ratio 이상이면 같은 물건. 이름이 다르면(cross_skip 품목 제외) IoU ≥ cross_iou일 때만 센다.
+    반환: [{"tracks": [pid...], "pairs": [{a, b, together, overlapped}]}]
+    """
+    cfg = {**SAME_OBJECT, **(cfg or {})}
+    cross_iou = cfg.get("cross_iou")
+    skip = set(cfg.get("cross_skip") or ())
+
+    def kind(ca, cb):
+        if ca == cb:
+            return "same" if ca in cfg["families"] else None
+        if cross_iou is None or ca in skip or cb in skip:
+            return None
+        return "cross"
+
+    fam = {
+        p
+        for p, t in tracks.items()
+        if t["class"] in cfg["families"] or (cross_iou is not None and t["class"] not in skip)
+    }
+    if len(fam) < 2:
+        return []
+    tid2pid = {}
+    for p in fam:
+        for t in str(tracks[p]["row"].get("track_ids", "")).split(";"):
+            if t.strip():
+                tid2pid[int(t)] = p
+    together, hit = Counter(), Counter()
+    with open(run_dir / "frames.jsonl", encoding="utf-8") as f:
+        for line in f:
+            fr = json.loads(line)
+            boxes = {}
+            for d in fr.get("detections") or []:
+                p = tid2pid.get(d.get("track_id"))
+                if p is not None and p not in boxes:
+                    boxes[p] = [float(v) for v in d["box_xyxy"]]
+            ps = sorted(boxes)
+            for i, a in enumerate(ps):
+                for b in ps[i + 1 :]:
+                    k = kind(tracks[a]["class"], tracks[b]["class"])
+                    if k is None:
+                        continue
+                    together[(a, b)] += 1
+                    iou, contain = _box_overlap(boxes[a], boxes[b])
+                    if (k == "same" and (iou >= cfg["iou"] or contain >= cfg["contain"])) or (
+                        k == "cross" and iou >= cross_iou
+                    ):
+                        hit[(a, b)] += 1
+    pairs = [
+        (a, b)
+        for (a, b), n in together.items()
+        if hit[(a, b)] >= cfg["min_frames"] and hit[(a, b)] / n >= cfg["min_ratio"]
+    ]
+    parent = {p: p for p in fam}
+
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    for a, b in pairs:
+        parent[find(b)] = find(a)
+    comps = defaultdict(list)
+    for p in fam:
+        comps[find(p)].append(p)
+    out = []
+    for ms in comps.values():
+        if len(ms) > 1:
+            ms = sorted(ms)
+            out.append(
+                {
+                    "tracks": ms,
+                    "pairs": [
+                        {"a": a, "b": b, "together": together[(a, b)],
+                         "overlapped": hit[(a, b)],
+                         "rule": kind(tracks[a]["class"], tracks[b]["class"])}
+                        for a, b in pairs
+                        if a in ms and b in ms
+                    ],
+                }
+            )
+    return out
+
+
 def embedding_relink(
     run_dir: Path, E: dict, thr: float, out_dir: Path, method: str
 ) -> list[dict]:
@@ -72,14 +197,31 @@ def embedding_relink(
         }
         for r in items
     }
+    # 1) 같은 순간 겹친 이름표(예: 한 모니터에 monitor·television)를 먼저 한 물건으로 묶는다.
+    #    묶인 트랙들은 재등장 연결에서 '프레임을 합친 트랙 하나'로 다룬다.
+    same = same_object_groups(run_dir, tracks)
+    rep = {p: g["tracks"][0] for g in same for p in g["tracks"]}
+    super_tracks, E2 = {}, {}
+    for p, t in tracks.items():
+        k = rep.get(p, p)
+        s = super_tracks.setdefault(k, {"class": t["class"], "frames": set(), "row": t["row"]})
+        s["frames"].update(t["frames"])
+    for k, s in super_tracks.items():
+        s["frames"] = sorted(s["frames"])
+        zs = [E[p] for p in tracks if rep.get(p, p) == k and p in E]
+        if zs:
+            z = np.mean(zs, axis=0)
+            E2[k] = z / max(float(np.linalg.norm(z)), 1e-12)
 
     def ok(a, b):
-        if a not in E or b not in E:
+        if a not in E2 or b not in E2:
             return None
-        s = float(E[a] @ E[b])
+        s = float(E2[a] @ E2[b])
         return s if s >= thr else None
 
-    gmap = group_tracks(tracks, ok)
+    # 2) 재등장 연결(시간이 겹치지 않는 트랙끼리 외형 유사도로)
+    smap = group_tracks(super_tracks, ok)
+    gmap = {p: smap[rep.get(p, p)] for p in tracks}
     groups = defaultdict(list)
     for t, g in gmap.items():
         groups[g].append(t)
@@ -99,9 +241,23 @@ def embedding_relink(
             gid = f"G{gi:05d}"
         nf = [int(r["n_frames"]) for r in rows]
         best = max(rows, key=lambda r: float(r["max_conf"]))
+        head = FAMILY_NAME.get(RELINK_CLASS.get(best["category"], best["category"]))
+        fams = Counter()
+        for r, n in zip(rows, nf):
+            fams[RELINK_CLASS.get(r["category"], r["category"])] += n
+        if head is None and len(fams) > 1:
+            # 이름이 다른 이름표를 합친 묶음: 더 오래 보인 이름을 쓴다(잠깐 붙은 오답 이름 대신)
+            top = fams.most_common(1)[0][0]
+            head = max(
+                (r for r in rows if RELINK_CLASS.get(r["category"], r["category"]) == top),
+                key=lambda r: float(r["max_conf"]),
+            )["category"]
+        named = [r for r in rows if r["category"] == head]
+        name = max(named, key=lambda r: float(r["max_conf"])) if named else best
         out.append(
             {
                 **best,
+                **{k: name[k] for k in ("category", "category_ko", "model_class") if k in name},
                 "pred_item_id": gid,
                 "status": "confirmed"
                 if any(r["status"] == "confirmed" for r in rows)
@@ -122,6 +278,11 @@ def embedding_relink(
                 "note": (
                     f"{method} 임베딩 재등장 연결(코사인≥{thr:.2f}): "
                     + "+".join(r["pred_item_id"] for r in rows)
+                    + (
+                        " (같은 순간 겹친 이름표 합침 포함)"
+                        if any(t in rep for t in ts)
+                        else ""
+                    )
                 )
                 if len(rows) > 1
                 else "",
@@ -129,6 +290,9 @@ def embedding_relink(
         )
     out_dir.mkdir(parents=True, exist_ok=True)
     write_csv(out_dir / "items.csv", out, ITEM_FIELDS)
+    rule = {**SAME_OBJECT, "families": sorted(SAME_OBJECT["families"]),
+            "cross_skip": sorted(SAME_OBJECT["cross_skip"])}
+    write_json(out_dir / "same_object_merges.json", {"rule": rule, "groups": same})
     return out
 
 

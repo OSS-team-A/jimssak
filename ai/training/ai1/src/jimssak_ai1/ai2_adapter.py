@@ -40,12 +40,20 @@ from pathlib import Path
 import numpy as np
 
 from .builtin import DEFAULTS as BUILTIN_DEFAULTS
-from .builtin import find_builtin_units
+from .builtin import STORAGE, find_builtin_units
 from .common import read_csv, read_json, write_json
 
 DEFAULTS = {
     "max_side": 1920,
-    "include_needs_review": False,  # AI 1이 needs_review(짧거나 낮은 신뢰)로 둔 트랙은 기본 제외
+    # AI 1이 needs_review(짧거나 낮은 신뢰)로 둔 그룹도 보낸다(2026-12-01 사용자 결정).
+    # 빼면 책상·책상 의자·테이블이 목록에서 사라졌다. 팀 어댑터(ai1_adapter.LISTED)도 함께 보낸다.
+    # 보낸 needs_review 그룹은 extra.ai1_needs_review에 남는다.
+    "include_needs_review": True,
+    # 보내는 needs_review 그룹 중 아래는 거른다(2026-12-02 사용자 결정, 영상 3개로만 확인).
+    # - drop_storage: 수납 가구 종류(cabinet 등) → 붙박이장 문짝 한 짝인 경우가 많음
+    # - min_area_frac: 가장 크게 잡힌 프레임에서도 상자가 화면의 이 비율 미만 → 인터폰·바구니 등
+    # 거른 그룹은 extra.dropped_needs_review에 남는다. confirmed 그룹에는 쓰지 않는다.
+    "review_filter": {"drop_storage": True, "min_area_frac": 0.02},
     # 붙박이 묶음(builtin.py)에 든 그룹은 측정 입력에서 뺀다(2026-12-01 사용자 결정. 11-26 합의는
     # '표시만'이었으나 팀 분석기가 표시를 결과에 반영하지 않아 주방장 문짝이 이사 물품으로 나옴).
     # 뺀 그룹은 extra.excluded_builtin에 남는다. False로 두면 예전처럼 builtin_suspect 표시만.
@@ -160,6 +168,42 @@ def _link_suggestions(items_base, groups_of_track, emb_path, thr, margin) -> lis
     return sorted(out, key=lambda r: -r["similarity"])
 
 
+def _filter_needs_review(
+    frames_jsonl: Path,
+    tid2g: dict,
+    keep_g: set,
+    gstatus: dict,
+    gcat: dict,
+    frame_area: float,
+    rule: dict | None,
+) -> list[dict]:
+    """보낼 needs_review 그룹 중 거를 것 → [{group, category, reason, max_area_frac}]."""
+    rule = rule or {}
+    low = {g for g in keep_g if gstatus.get(g) != "confirmed"}
+    if not low or not rule:
+        return []
+    biggest = defaultdict(float)  # 그룹 → 가장 크게 잡힌 상자 면적
+    with open(frames_jsonl, encoding="utf-8") as f:
+        for line in f:
+            for d in json.loads(line)["detections"]:
+                g = tid2g.get(d.get("track_id"))
+                if g in low:
+                    x1, y1, x2, y2 = d["box_xyxy"]
+                    biggest[g] = max(biggest[g], (x2 - x1) * (y2 - y1))
+    out = []
+    for g in sorted(low):
+        frac = biggest[g] / max(1.0, frame_area)
+        if rule.get("drop_storage") and gcat.get(g) in STORAGE:
+            reason = "storage_maybe_builtin"
+        elif frac < float(rule.get("min_area_frac") or 0):
+            reason = "too_small"
+        else:
+            continue
+        out.append({"group": g, "category": gcat.get(g), "reason": reason,
+                    "max_area_frac": round(frac, 4)})
+    return out
+
+
 def build_measurement_input(
     run_dir: Path,
     relink_items_csv: Path,
@@ -208,6 +252,10 @@ def build_measurement_input(
     if cfg["exclude_builtin"]:  # 2026-12-01 사용자 결정: 붙박이 묶음은 측정·목록에 보내지 않음
         excluded_builtin = sorted(g for g in bi["item_to_unit"] if g in keep_g)
         keep_g -= set(excluded_builtin)
+    dropped_review = _filter_needs_review(
+        run_dir / "frames.jsonl", tid2g, keep_g, gstatus, gcat, W0 * H0, cfg["review_filter"]
+    )
+    keep_g -= {d["group"] for d in dropped_review}
 
     views, reasons, mask_area = [], defaultdict(list), {}
     stats = defaultdict(int)
@@ -338,6 +386,9 @@ def build_measurement_input(
         if cs:
             conf[g] = round(float(np.mean(cs)), 4)
     review = {g: ["builtin_suspect"] for g in sorted(bi["item_to_unit"]) if g in keep_g}
+    low = sorted(g for g in keep_g if gstatus.get(g) != "confirmed")
+    for g in low:  # AI 1 확신이 낮아 사람이 확인해야 하는 그룹(AI 2 Recognition에 칸이 생기면 전달)
+        review.setdefault(g, []).append("ai1_needs_review")
     sugg = _link_suggestions(
         list(base.values()),
         pid2g,
@@ -357,12 +408,15 @@ def build_measurement_input(
         "scale_from_original": round(s, 6),
         "original_size_px_after_rotation": [W0, H0],
         "review_codes": review,
+        "ai1_needs_review": low,
         # 붙박이로 보고 측정 입력에서 뺀 그룹(옮길 가구였다면 사용자가 되살려야 함)
         "excluded_builtin": [
             {"group": g, "category": gcat.get(g), "unit": bi["item_to_unit"][g],
              "reasons": bi["reasons"].get(g, [])}
             for g in excluded_builtin
         ],
+        # 확신 낮고 붙박이 수납장·아주 작은 물건이라 보내지 않은 그룹
+        "dropped_needs_review": dropped_review,
         "builtin_units": [
             {**u, "items_sent_to_ai2": [g for g in u["items"] if g in keep_g]}
             for u in bi["units"]

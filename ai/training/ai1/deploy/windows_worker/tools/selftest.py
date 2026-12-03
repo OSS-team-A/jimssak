@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common_env as ce  # noqa: E402
 
 LIMIT_SEC = 600  # 백엔드 analysis_timeout_seconds 기본값(작업 생성부터 결과까지)
+USER_EDITABLE = {"worker.env.example", "README_KO.txt"}  # 실행에 쓰지 않는 안내·예시 파일
 
 
 def sha256(p: Path) -> str:
@@ -118,17 +119,24 @@ def main(argv=None) -> int:
         if miss:
             raise FileNotFoundError("빠진 파일: " + ", ".join(miss))
         man = json.loads((ce.ROOT / "MANIFEST.json").read_text(encoding="utf-8"))
-        bad = []
+        bad, edited = [], []
         if not a.skip_hash:
             for rel, meta in man["files"].items():
                 p = ce.ROOT / rel
                 if not p.is_file() or sha256(p) != meta["sha256"]:
-                    bad.append(rel)
+                    # 안내서·설정 예시는 사람이 열어 고칠 수 있는 파일이라 실패로 보지 않는다
+                    (edited if rel in USER_EDITABLE else bad).append(rel)
+        if edited:
+            print(
+                "  (참고) 사람이 고칠 수 있는 파일이 묶음과 다름 — 실행에는 영향 없음: "
+                + ", ".join(edited)
+            )
         if bad:
             raise ValueError("SHA-256이 다르거나 없는 파일: " + ", ".join(bad[:10]))
         return {
             "files_checked": 0 if a.skip_hash else len(man["files"]),
             "package": man.get("package"),
+            "edited_user_files": edited,
         }
 
     loaded = {}

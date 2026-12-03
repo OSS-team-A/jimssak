@@ -62,6 +62,11 @@ YOLOE_TO_CODE = {
     "door": "door",
     "sink": "sink",
     "stove": "stove",
+    # 2026-12-02 시연 영상: 부엌 선반은 shelving unit으로 잘 잡힘. 행거는 일부만, 제습기는 못 잡아
+    # 검토 단계에서 상자로 더한다(dehumidifier 단어는 초안용으로만 둔다).
+    "shelving unit": "shelf",
+    "clothes rack": "clothes_rack",
+    "dehumidifier": "dehumidifier",
 }
 DRAFT_VOCAB = list(YOLOE_TO_CODE)
 # 상자만 주면 SAM이 침대 프레임만, 소파 일부만 따는 일이 잦아서, 상자 안 점 두 개를 더 준다.

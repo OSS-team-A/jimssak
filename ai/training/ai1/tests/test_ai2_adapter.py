@@ -141,6 +141,41 @@ def test_builtin_mark_only_option(tmp_path):
     assert {"T00001", "T00002", "T00003"} <= {v["track_id"] for v in res["video_input"]["views"]}
 
 
+def _add_needs_review(run: Path):
+    """의자(20)를 needs_review로 바꾸고, 확신 낮은 작은 상자(30)·옷장 문짝(31)을 더한다."""
+    extra = [(30, "box", [2000, 1700, 2100, 1800]), (31, "wardrobe", [2500, 0, 3300, 2000])]
+    out = []
+    for ln in (run / "frames.jsonl").read_text(encoding="utf-8").splitlines():
+        fr = json.loads(ln)
+        for t, c, box in extra:
+            fr["detections"].append(
+                {"category": c, "conf": 0.3, "box_xyxy": box, "track_id": t,
+                 "mask_polygons": [_rect(*box)]}
+            )
+        out.append(json.dumps(fr))
+    (run / "frames.jsonl").write_text("\n".join(out) + "\n", encoding="utf-8")
+    for name in ("items.csv", "relink.csv"):
+        rows = (run / name).read_text(encoding="utf-8-sig").splitlines()
+        rows = [r.replace("confirmed,chair", "needs_review,chair") for r in rows]
+        rows += ["T00030,needs_review,box,30,0.3,0,3", "T00031,needs_review,wardrobe,31,0.3,0,3"]
+        (run / name).write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+
+def test_needs_review_filter(tmp_path):
+    """확신 낮은 그룹: 수납 가구(붙박이장 문짝 의심)와 아주 작은 것은 거르고, 큰 의자는 보낸다."""
+    run = _make_run(tmp_path)
+    _add_needs_review(run)
+    res = build_measurement_input(run, run / "relink.csv", "vid")
+    ex = res["extra"]
+    dropped = {d["group"]: d["reason"] for d in ex["dropped_needs_review"]}
+    assert dropped == {"T00030": "too_small", "T00031": "storage_maybe_builtin"}
+    assert "T00020" in res["confidences"] and ex["ai1_needs_review"] == ["T00020"]
+    assert not {"T00030", "T00031"} & {v["track_id"] for v in res["video_input"]["views"]}
+    off = build_measurement_input(run, run / "relink.csv", "vid", cfg={"review_filter": {}})
+    assert off["extra"]["dropped_needs_review"] == []
+    assert {"T00030", "T00031"} <= set(off["confidences"])
+
+
 def test_rle_roundtrip():
     m = np.zeros((3, 4), bool)
     m[0, 0] = m[1, 1:3] = True
