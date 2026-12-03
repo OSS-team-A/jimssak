@@ -5,6 +5,7 @@ import { draftErrorMessage, finalDraft, toDraftState, type DraftState } from '..
 import { downloadContractPdf } from '../../features/contractPdf';
 import { useReview } from '../../features/review';
 import { downloadReviewPdf } from '../../features/reviewPdf';
+import type { ReviewDraft } from '../../features/review';
 import { ChatFooter, ContractNotice, PdfNotice, type PdfNoticeState } from '../../pages/ReviewPages';
 
 /**
@@ -28,14 +29,30 @@ export function AfterMoveFooter() {
   }, [move]);
   const finalContract = finalDraft(drafts);
 
-  const canDownload = review.analysis?.status === 'completed' && !review.analysis.demo && review.inventory?.status === 'confirmed' && review.total > 0 && !!review.draft?.selectedMoveType;
+  // 이사 유형은 이사 전 채팅을 한 탭(sessionStorage)에만 저장된다. 새 탭·다른 기기에서 연 이사 기록에는 없으므로,
+  // 최종 업체를 정했다면 그 계약서 초안의 이사 유형을 대신 쓴다.
+  const [contractMoveType, setContractMoveType] = useState<ReviewDraft['selectedMoveType']>(null);
+  const finalDraftId = finalContract?.draft_id;
+  useEffect(() => {
+    if (!move || !finalDraftId || review.draft?.selectedMoveType) return;
+    let active = true;
+    getContractDraft(move.move_id, move.guest_token, finalDraftId)
+      .then(contract => { if (active) setContractMoveType(({ general: 'standard', semi_pack: 'semi', full_pack: 'full' } as const)[contract.work.move_type]); })
+      .catch(() => { /* 못 받으면 버튼은 비활성으로 두고, 누르면 이유를 알려준다. */ });
+    return () => { active = false; };
+  }, [move, finalDraftId, review.draft?.selectedMoveType]);
+  const moveType = review.draft?.selectedMoveType ?? contractMoveType;
+
+  const canDownload = review.analysis?.status === 'completed' && !review.analysis.demo && review.inventory?.status === 'confirmed' && review.total > 0 && !!review.draft && !!moveType;
   async function onPdf() {
     if (!move || !review.draft || !canDownload) {
-      setPdfNotice({ kind: 'unavailable', message: '이사 전에 확정한 목록과 이사 유형이 있어야 명세서를 받을 수 있어요. 이사 준비를 했던 기기에서 다시 시도해주세요.' });
+      setPdfNotice({ kind: 'unavailable', message: review.inventory?.status === 'confirmed' && !moveType
+        ? '이사 유형을 알 수 없어 명세서를 만들 수 없어요. 이사 전 채팅에서 최종 업체를 정했거나, 이사 유형을 고른 브라우저 탭에서 다시 시도해주세요.'
+        : '이사 전에 확정한 목록이 있어야 명세서를 받을 수 있어요.' });
       return;
     }
     try {
-      await downloadReviewPdf({ moveId: move.move_id, guestToken: move.guest_token, draft: review.draft, items: review.items, added: review.added });
+      await downloadReviewPdf({ moveId: move.move_id, guestToken: move.guest_token, draft: { ...review.draft, selectedMoveType: moveType }, items: review.items, added: review.added });
       setPdfNotice({ kind: 'success' });
     } catch (cause) { setPdfNotice({ kind: 'error', message: cause instanceof Error ? cause.message : '잠시 후 다시 시도해주세요.' }); }
   }
