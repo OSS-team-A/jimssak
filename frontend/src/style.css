@@ -569,3 +569,4 @@ input.move-field { margin-top: 8px; color: #191f28; }
 .after-review-toast--chat { bottom: max(160px, calc(env(safe-area-inset-bottom) + 138px)); }
 @keyframes after-review-toast-show { 0% { opacity: 0; transform: translate(-50%, 8px); } 10%, 88% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 8px); } }
 @media (prefers-reduced-motion: reduce) { .after-review-list .review-inventory-item, .after-review-detail, .after-review-toast { transition-duration: 0ms; } .after-review-toast { animation: none; transform: translateX(-50%); } }
+.review-link-arrow { display: inline-block; width: .72em; height: .72em; margin-left: 2px; vertical-align: .02em; }

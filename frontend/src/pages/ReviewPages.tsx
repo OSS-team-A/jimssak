@@ -73,6 +73,11 @@ function InventorySummaryCard({ inventory, onOpen }: { inventory: Inventory | nu
   </button>;
 }
 
+/** 텍스트 링크 옆 ↗ 화살표. 글자(↗︎)는 기기마다 다른 글꼴로 그려져 깨져 보여서, Figma의 Pretendard 글리프 모양을 SVG로 그린다. */
+function LinkArrow() {
+  return <svg className="review-link-arrow" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 8 8 2M3.2 2H8v4.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
 export function ChatFooter({ canDownload, onPdf, onInventory, onContract, contractReady = false }: { canDownload: boolean; onPdf: () => void; result?: boolean; onInventory?: () => void; onContract?: () => void; contractReady?: boolean }) {
   return <div className="review-chat-footer">
     <div className="review-footer-tabs">
@@ -702,14 +707,14 @@ export function ChatPage() {
         {draftsError && <p className="review-local-note" role="alert">{draftsError} <button type="button" onClick={() => { setDraftsError(''); setDraftsRetry(value => value + 1); }}>다시 확인하기</button></p>}
         <Button disabled={contractBusy} aria-disabled={!finalContract && !offerRequest.offers.some(offer => offer.offer_id === draft.selectedOfferId && offer.status === 'submitted' && !offer.stale)} onClick={() => void onContractPdf()}>{contractBusy ? '계약서 초안 준비 중...' : finalContract ? '확정한 업체의 계약서 초안 받기' : '선택한 업체로 계약서 초안 받기'}</Button>
         {!finalContract && !offerRequest.offers.some(offer => offer.status === 'submitted' && !offer.stale) && <Button variant="secondary" disabled={offerBusy} onClick={() => void onRequestOffers()}>업체 제안 다시 요청하기</Button>}
-        <button className="review-text-button" type="button" onClick={onCompleteMove}>나의 이사 기록에서 이사 완료하기↗︎</button>
+        <button className="review-text-button" type="button" onClick={onCompleteMove}>나의 이사 기록에서 이사 완료하기<LinkArrow /></button>
         {chatExchange(7)}
         {shouldReask(7) && <div className="review-chat-reask">
           <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>
           <h1>이사업체의 제안이 도착했어요.</h1>
           <p className="review-chat-intro">업체별 견적과 조건을 비교하고,<br />계약서 초안을 발급할 업체를 선택해 주세요.</p>
           <Button disabled={contractBusy} aria-disabled={!finalContract && !offerRequest.offers.some(offer => offer.offer_id === draft.selectedOfferId && offer.status === 'submitted' && !offer.stale)} onClick={() => void onContractPdf()}>{contractBusy ? '계약서 초안 준비 중...' : finalContract ? '확정한 업체의 계약서 초안 받기' : '선택한 업체로 계약서 초안 받기'}</Button>
-          <button className="review-text-button" type="button" onClick={onCompleteMove}>나의 이사 기록에서 이사 완료하기↗︎</button>
+          <button className="review-text-button" type="button" onClick={onCompleteMove}>나의 이사 기록에서 이사 완료하기<LinkArrow /></button>
         </div>}
       </section>}
     </div> : <ReviewGate loading={loading} error={error} hasMove={!!move} completed={analysis?.status === 'completed'} onRetry={retry} />}
