@@ -260,13 +260,21 @@ export function CapturePage() {
       <div className="capture-review-content">
         <h1>촬영한 영상을 확인해주세요</h1>
         <p>가구와 가려진 공간이 빠짐없이 담겼는지 확인해주세요.</p>
-        {reviewUrl ? <video key={reviewUrl} src={`${reviewUrl}#t=0.001`} controls playsInline muted preload="auto" aria-label="촬영한 영상"
+        {reviewUrl && previewBlocked === reviewUrl
+          // 코덱을 풀지 못하는 영상(PC Chrome의 iPhone HEVC 등)은 회색 플레이어 대신 파일 정보를 보여준다.
+          ? <div className="capture-review-placeholder capture-review-placeholder--blocked" role="img" aria-label="미리보기를 지원하지 않는 영상">
+            <strong>미리보기를 지원하지 않는 영상 형식이에요</strong>
+            {reviewFile && <span>{reviewFile.name}</span>}
+          </div>
+          : reviewUrl ? <video key={reviewUrl} src={`${reviewUrl}#t=0.001`} controls playsInline muted preload="auto" aria-label="촬영한 영상"
           onLoadedMetadata={event => {
             const video = event.currentTarget;
-            if (!video.videoWidth) { setPreviewBlocked(reviewUrl); return; }
+            if (!video.videoWidth) return;
             // PC Chrome·Edge는 #t 조각만으로 첫 장면을 그리지 않을 때가 있어, 살짝 이동시켜 썸네일을 그리게 한다.
             if (video.currentTime < .05) video.currentTime = Math.min(.1, Number.isFinite(video.duration) ? video.duration / 2 : .1);
           }}
+          // 영상 트랙 크기는 첫 프레임을 받은 뒤에야 확정되는 경우가 있어, 그때도 0이면 화면을 그릴 수 없는 영상으로 본다.
+          onLoadedData={event => { if (!event.currentTarget.videoWidth) setPreviewBlocked(reviewUrl); }}
           onError={() => setPreviewBlocked(reviewUrl)} /> : <div className="capture-review-placeholder" role="img" aria-label="영상 미리보기" />}
         <div className="capture-review-note">{reviewUrl && previewBlocked === reviewUrl ? '이 브라우저에서는 영상 미리보기를 보여줄 수 없어요. 영상은 그대로 분석할 수 있어요.' : '촬영한 영상을 확인하고 영상을 다시 업로드할 수 있어요.'}</div>
         {error && <p role="alert" className="capture-review-error">{error}</p>}

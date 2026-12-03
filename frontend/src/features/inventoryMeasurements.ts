@@ -32,9 +32,3 @@ export function inventorySize(item: MeasuredItem): string {
   }
   return '확인 필요';
 }
-
-export function inventoryWeight(item: MeasuredItem): string {
-  const notes = item.notes ?? '';
-  const weight = notes.match(/(?:약\s*)?\d+(?:\.\d+)?(?:\s*[~–-]\s*\d+(?:\.\d+)?)?\s*(?:kg|㎏|킬로그램|g|그램)(?![a-z])/i);
-  return weight?.[0].trim() ?? '확인 필요';
-}

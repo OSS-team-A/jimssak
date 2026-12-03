@@ -9,7 +9,7 @@ import questionMark from '../assets/after-review-question-mark.svg';
 import { checkComparisonItem, getComparison, type Comparison } from '../api/comparison';
 import { getInventory } from '../api/moves';
 import { AnalysisPhoto } from '../components/common/AnalysisPhoto';
-import { inventorySize, inventoryWeight } from '../features/inventoryMeasurements';
+import { inventorySize } from '../features/inventoryMeasurements';
 import type { Inventory } from '../types/move';
 import downIcon from '../assets/inventory-chevron-down.svg';
 import closeIcon from '../assets/inventory-close.svg';
@@ -104,7 +104,7 @@ export function AfterMoveReviewPage() {
                 {item.result !== 'missing' && <AnalysisPhoto path={item.after_photos[0]?.image_url ?? null} active={open} label={`${item.label_ko} 이사 후`} guestToken={move?.guest_token ?? ''} />}
               </div>
               {item.needs_check && <div className="after-review-confirm"><button type="button" className={item.user_check === 'confirmed' ? 'selected' : ''} disabled={saving || !!comparison.reviewed_at} onClick={() => void saveCheck(item.item_id, 'confirmed')}><img src={confirmIcon} alt="" />직접 확인했어요</button><button type="button" className={item.user_check === 'not_found' ? 'selected' : ''} disabled={saving || !!comparison.reviewed_at} onClick={() => void saveCheck(item.item_id, 'not_found')}><span className="after-question-icon"><img src={questionIcon} alt="" /><img src={questionMark} alt="" /></span>아직 못 찾았어요</button></div>}
-              <dl><dt>크기</dt><dd>{inventorySize(measured)}</dd><dt>예상 무게</dt><dd>{inventoryWeight(measured)}</dd><dt>분리 여부</dt><dd>{item.disassembly_possible == null ? '확인 필요' : item.disassembly_possible ? '분리 가능' : '분리 불가'}</dd></dl>
+              <dl><dt>크기</dt><dd>{inventorySize(measured)}</dd><dt>분리 여부</dt><dd>{item.disassembly_possible == null ? '확인 필요' : item.disassembly_possible ? '분리 가능' : '분리 불가'}</dd></dl>
             </div></div></div>
           </div>;
         })}
