@@ -106,4 +106,5 @@ def analyze(path: Path, recognition: Recognition, measure, *, analysis_id: str,
     return result_v2.completed(
         response.videos[0], analysis_id=analysis_id, video_id=video_id, fps=fps,
         duration_s=duration, confidences=recognition.confidences, warnings=warnings,
+        views=clip.views, frame_size=clip.annotation_size_px,
     )

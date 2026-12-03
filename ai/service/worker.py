@@ -1,7 +1,10 @@
 """AI analyzer worker: take jobs from the backend, analyze the video, send the result.
 
 Uses the backend's internal API (``backend/app/api/analysis_worker.py``):
-claim → download video → progress → result (v2.0). Run it next to the backend::
+claim → download video → progress → result (v2.0). After-move comparisons
+(``/api/v1/internal/comparisons``) are taken when no analysis is waiting: both videos are
+recognized and each confirmed item is looked for in the after-move video
+(``ai.service.comparison``). Run it next to the backend::
 
     ANALYSIS_WORKER_KEY=... python -m ai.service.worker --server http://localhost:8000 \
         --recognizer my_package.recognition:recognize
@@ -22,7 +25,7 @@ from pathlib import Path
 
 import httpx
 
-from ai.service import result_v2
+from ai.service import comparison, result_v2
 from ai.service.pipeline import (
     SERVICE_DEPTH_MODEL,
     NoFurniture,
@@ -33,6 +36,7 @@ from ai.service.pipeline import (
 )
 
 API = "/api/v1/internal/analyses"
+COMPARISONS = "/api/v1/internal/comparisons"
 log = logging.getLogger("ai.worker")
 
 FAILURES = {
@@ -41,6 +45,8 @@ FAILURES = {
     "recognition_failed": ("영상에서 가구를 인식하지 못했어요. 다시 촬영해 주세요", True),
     "measurement_failed": ("가구 크기를 재지 못했어요. 가구 주위를 천천히 돌며 다시 촬영해 주세요",
                            True),
+    "comparison_failed": ("이사 후 영상을 비교하지 못했어요. 다시 시도하거나 다시 촬영해 주세요",
+                          True),
 }
 
 
@@ -67,13 +73,29 @@ class Backend:
 
     def download(self, job: dict, folder: Path) -> Path:
         suffix = ".mov" if job.get("content_type") == "video/quicktime" else ".mp4"
-        path = folder / f"{job['video_id']}{suffix}"
-        with self.client.stream("GET", job["video_url"], headers=self.headers) as response:
+        return self.fetch(job["video_url"], folder / f"{job['video_id']}{suffix}")
+
+    def fetch(self, url: str, path: Path) -> Path:
+        with self.client.stream("GET", url, headers=self.headers) as response:
             self._check(response)
+            if response.headers.get("content-type") == "video/quicktime":
+                path = path.with_suffix(".mov")
             with path.open("wb") as handle:
                 for chunk in response.iter_bytes():
                     handle.write(chunk)
         return path
+
+    def claim_comparison(self) -> dict | None:
+        response = self._check(self.client.post(f"{COMPARISONS}/claim", headers=self.headers))
+        return None if response.status_code == 204 else response.json()
+
+    def comparison_progress(self, comparison_id: str, value: float) -> None:
+        self._check(self.client.post(f"{COMPARISONS}/{comparison_id}/progress",
+                                     headers=self.headers, json={"progress": round(value, 3)}))
+
+    def submit_comparison(self, comparison_id: str, body: dict) -> dict:
+        return self._check(self.client.post(f"{COMPARISONS}/{comparison_id}/result",
+                                            headers=self.headers, json=body)).json()
 
     def progress(self, analysis_id: str, value: float) -> None:
         self._check(self.client.post(f"{API}/{analysis_id}/progress", headers=self.headers,
@@ -142,14 +164,48 @@ class Worker:
         log.info("%s: %s, %d items", analysis_id, body["status"], len(body["items"]))
         return body
 
+    def handle_comparison(self, job: dict) -> dict:
+        """Compare one claimed after-move job and return the result that was sent."""
+        cid = job["comparison_id"]
+        with tempfile.TemporaryDirectory(dir=self.work_dir) as folder:
+            before = self.backend.fetch(job["before_video_url"], Path(folder) / "before.mp4")
+            after = self.backend.fetch(job["after_video_url"], Path(folder) / "after.mp4")
+            self.backend.comparison_progress(cid, 0.05)
+            try:
+                before_rec = self.recognizer(before)
+                self.backend.comparison_progress(cid, 0.45)
+                after_rec = self.recognizer(after)
+                self.backend.comparison_progress(cid, 0.85)
+            except NoFurniture:
+                body = comparison.failed(job, "no_furniture_found",
+                                         FAILURES["no_furniture_found"][0])
+            except Exception:
+                log.exception("recognition failed for %s", cid)
+                body = comparison.failed(job, "comparison_failed",
+                                         FAILURES["comparison_failed"][0])
+            else:
+                body = comparison.compare(job, before_rec, after_rec,
+                                          before_fps=result_v2.video_info(before)[0],
+                                          after_fps=result_v2.video_info(after)[0])
+        self.backend.submit_comparison(cid, body)
+        log.info("%s: %s, %d items", cid, body["status"], len(body["items"]))
+        return body
+
     def run_once(self) -> dict | None:
         job = self.backend.claim()
+        if job is not None:
+            try:
+                return self.handle(job)
+            except Stale:
+                log.warning("%s is no longer current; result dropped", job["analysis_id"])
+                return None
+        job = self.backend.claim_comparison()
         if job is None:
             return None
         try:
-            return self.handle(job)
+            return self.handle_comparison(job)
         except Stale:
-            log.warning("%s is no longer current; result dropped", job["analysis_id"])
+            log.warning("%s is no longer current; result dropped", job["comparison_id"])
             return None
 
     def run_forever(self, poll_s: float = 5.0) -> None:

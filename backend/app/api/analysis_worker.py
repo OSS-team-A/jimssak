@@ -179,7 +179,8 @@ def save_with_photos(
         for number, (video, item_id, snapshot) in enumerate(photos, start=1):
             try:
                 capture.capture(video, snapshot["time_ms"], staging / f"{number}.jpg",
-                                snapshot.get("bbox"))
+                                snapshot.get("bbox"), outline=snapshot.get("outline"),
+                                frame_size=snapshot.get("frame_size"))
             except SnapshotFailed as exc:
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -240,6 +241,9 @@ def claim_comparison(comparisons: Comparisons) -> ComparisonJob | Response:
         items=[ComparisonJobItem(
             item_id=item["item_id"], label=item.get("label"), label_ko=item["label_ko"],
             quantity=item["quantity"], dimensions_cm=item.get("dimensions_cm") or {},
+            track_id=item.get("track_id"),
+            snapshots=[{k: v for k, v in shot.items() if k != "image_url"}
+                       for shot in item.get("snapshots") or []],
         ) for item in task.inventory],
     )
 
