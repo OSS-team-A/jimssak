@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { closeAfterList, navigate, openAfterAnalysis, openAfterCapture, routes } from '../app/routes';
+import { closeAfterList, navigate, openAfterAnalysis, openAfterCapture, routes, openLogin } from '../app/routes';
 import { markAfterListChecked } from '../features/afterChat';
 import { Button } from '../components/common/Button';
 import { ApiError } from '../api/client';
@@ -115,7 +115,7 @@ export function AfterMoveReviewPage() {
       {!comparison.reviewed_at && <Button onClick={finish} disabled={saving}>확인했어요</Button>}
     </div> : <div className="review-gate"><p>{error || (loading ? '이사 후 목록을 불러오고 있어요.' : comparison?.status === 'failed' ? comparison.error?.message || '이사 후 영상 비교에 실패했어요.' : comparison?.status === 'queued' || comparison?.status === 'running' ? '이사 후 영상을 비교하고 있어요.' : '이사 후 영상 비교 결과가 아직 없어요.')}</p>
       {/* 비교에 실패하면 같은 영상을 다시 분석하지 않고 다시 촬영·업로드하게 한다(분석 화면과 동일). */}
-      {!loading && <Button variant="secondary" onClick={() => error.includes('만료') ? navigate(routes.login) : !error && comparison?.status === 'failed' ? openAfterCapture() : setRetryKey(key => key + 1)}>{error.includes('만료') ? '로그인하기' : !error && comparison?.status === 'failed' ? '영상 다시 촬영하기' : '다시 확인하기'}</Button>}
+      {!loading && <Button variant="secondary" onClick={() => error.includes('만료') ? openLogin() : !error && comparison?.status === 'failed' ? openAfterCapture() : setRetryKey(key => key + 1)}>{error.includes('만료') ? '로그인하기' : !error && comparison?.status === 'failed' ? '영상 다시 촬영하기' : '다시 확인하기'}</Button>}
     </div>}
   </main>;
 }

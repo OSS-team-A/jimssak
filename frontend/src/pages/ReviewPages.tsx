@@ -8,7 +8,7 @@ import { applyMoveChat, sendMoveChat, type ChatReply } from '../api/chat';
 import { createMoveEstimate, type EstimateCards, type MoveEstimate } from '../api/estimates';
 import { hasSession } from '../api/auth';
 import { ApiError } from '../api/client';
-import { closeInventory, navigate, openHistoryFromChat, routes } from '../app/routes';
+import { closeInventory, navigate, openHistoryFromChat, routes, openLogin } from '../app/routes';
 import { navigateReview, useReview, type ReviewDraft } from '../features/review';
 import { inventorySize } from '../features/inventoryMeasurements';
 import { downloadReviewPdf } from '../features/reviewPdf';
@@ -58,7 +58,7 @@ const isAddOnlyProposal =(reply: ChatReply) => Boolean(reply.proposal_id && repl
 function ReviewGate({ loading, error, hasMove, completed, onRetry }: { loading: boolean; error: string; hasMove: boolean; completed: boolean; onRetry: () => void }) {
   return <div className="review-gate">
     <p>{loading ? '분석 결과를 불러오고 있어요.' : error || (!hasMove ? '저장된 이사 정보가 없어요.' : !completed ? '영상 분석이 완료되면 이삿짐 목록을 확인할 수 있어요.' : '')}</p>
-    {!loading && <Button variant="secondary" onClick={error && !error.includes('만료') ? onRetry : () => navigate(error.includes('만료') ? routes.login : hasMove ? routes.analysis : routes.capture)}>{error && !error.includes('만료') ? '다시 시도하기' : error.includes('만료') ? '로그인하기' : hasMove ? '분석 화면으로 돌아가기' : '촬영 준비로 돌아가기'}</Button>}
+    {!loading && <Button variant="secondary" onClick={error && !error.includes('만료') ? onRetry : () => error.includes('만료') ? openLogin() : navigate(hasMove ? routes.analysis : routes.capture)}>{error && !error.includes('만료') ? '다시 시도하기' : error.includes('만료') ? '로그인하기' : hasMove ? '분석 화면으로 돌아가기' : '촬영 준비로 돌아가기'}</Button>}
   </div>;
 }
 
@@ -728,7 +728,7 @@ export function ChatPage() {
     </div> : <ReviewGate loading={loading} error={error} hasMove={!!move} completed={analysis?.status === 'completed'} onRetry={retry} />}
     <div className="review-chat-bottom">
       <ChatFooter canDownload={canDownload} onPdf={onPdf} result={step >= 5} onContract={() => void onContractPdf()} contractReady={step >= 7 && (!!finalContract || !!offerRequest?.offers.some(offer => offer.offer_id === draft?.selectedOfferId && offer.status === 'submitted' && !offer.stale))} />
-      {chatError && <p className="review-local-note" role="alert">{chatError} {chatError.includes('만료') && <button type="button" onClick={() => navigate(routes.login)}>로그인하기</button>}</p>}
+      {chatError && <p className="review-local-note" role="alert">{chatError} {chatError.includes('만료') && <button type="button" onClick={() => openLogin()}>로그인하기</button>}</p>}
       <form className="review-chat-input" onSubmit={send}>
         <input value={message} maxLength={1000} onChange={event => setMessage(event.target.value)} placeholder="수정할 내용을 알려주세요" aria-label="검토 내용" disabled={!ready || sending || !!draft?.pendingProposal} />
         <button type="submit" aria-label="내용 보내기" disabled={!message.trim() || !ready || sending || !!draft?.pendingProposal}><img src={sendIcon} alt="" /></button>

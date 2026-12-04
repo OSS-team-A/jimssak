@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { navigate, routes } from '../app/routes';
+import { finishLogin, navigate, routes } from '../app/routes';
 import { BrandHeader } from '../components/common/BrandHeader';
 import { Button } from '../components/common/Button';
 import { login, saveSession, signup } from '../api/auth';
@@ -36,7 +36,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           sessionStorage.removeItem('jimssak-guest-move');
         }
       }
-      navigate(routes.history);
+      finishLogin(isSignup);
     } catch (cause) {
       setMessage(cause instanceof ApiError
         ? cause.status === 409 ? '이미 가입한 이메일이에요.' : cause.status === 401 ? '이메일 또는 비밀번호를 확인해주세요.' : cause.message

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { closeHistory, navigate, openAfterCapture, openAfterList, routes } from '../app/routes';
+import { closeHistory, navigate, openAfterCapture, openAfterList, routes, openLogin } from '../app/routes';
 import { Button } from '../components/common/Button';
 import { BrandHeader } from '../components/common/BrandHeader';
 import { hasSession } from '../api/auth';
@@ -86,9 +86,9 @@ export function HistoryPage() {
         {([['all', '전체'], ['progress', '진행중'], ['done', '완료']] as const).map(([key, label]) =>
           <button type="button" key={key} aria-pressed={filter === key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>{label}</button>)}
       </div>
-      {error && <><p className="history-error" role="alert">{error}</p><Button variant="secondary" onClick={() => error.includes('만료') ? navigate(routes.login) : setRetryKey(key => key + 1)}>{error.includes('만료') ? '로그인하기' : '다시 시도하기'}</Button></>}
+      {error && <><p className="history-error" role="alert">{error}</p><Button variant="secondary" onClick={() => error.includes('만료') ? openLogin() : setRetryKey(key => key + 1)}>{error.includes('만료') ? '로그인하기' : '다시 시도하기'}</Button></>}
       {loading ? <p className="history-empty">이사 기록을 불러오고 있어요.</p>
-        : !hasSession() ? <div className="history-empty history-guest"><p>로그인하면 나의 이사 기록을 볼 수 있어요.</p><Button onClick={() => navigate(routes.login)}>로그인하기</Button></div>
+        : !hasSession() ? <div className="history-empty history-guest"><p>로그인하면 나의 이사 기록을 볼 수 있어요.</p><Button onClick={() => openLogin()}>로그인하기</Button></div>
         : visible.length ? <div className="history-card-list">{visible.map(record => <HistoryCard key={record.move_id} record={record} onOpen={() => void openRecord(record)} />)}</div>
         : error ? null
         : <p className="history-empty">{filter === 'all' ? '이사 기록이 없어요.' : `${filter === 'done' ? '완료된' : '진행 중인'} 이사 기록이 없어요.`}</p>}
@@ -145,7 +145,7 @@ export function HistoryDetailPage() {
   return <main className="app-page history-detail-page">
     <BrandHeader />
     <div className="history-detail-scroll">
-      {error && <><p role="alert">{error}</p><Button variant="secondary" onClick={() => !moveId ? navigate(routes.history) : error.includes('만료') ? navigate(routes.login) : setRetryKey(key => key + 1)}>{!moveId ? '기록으로 돌아가기' : error.includes('만료') ? '로그인하기' : '다시 시도하기'}</Button></>}
+      {error && <><p role="alert">{error}</p><Button variant="secondary" onClick={() => !moveId ? navigate(routes.history) : error.includes('만료') ? openLogin() : setRetryKey(key => key + 1)}>{!moveId ? '기록으로 돌아가기' : error.includes('만료') ? '로그인하기' : '다시 시도하기'}</Button></>}
       {!loaded && !error && <p>이사 기록을 불러오고 있어요.</p>}
       {loaded && <>
         <div className="review-avatar"><img src={chatAvatar} alt="" /><strong>짐싹</strong></div>

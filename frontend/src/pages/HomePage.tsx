@@ -1,6 +1,6 @@
 import { Button } from '../components/common/Button';
 import { BrandHeader } from '../components/common/BrandHeader';
-import { navigate, routes } from '../app/routes';
+import { navigate, routes, openLogin } from '../app/routes';
 import mascot from '../assets/mascot.png';
 import { hasSession } from '../api/auth';
 
@@ -15,7 +15,7 @@ export function HomePage() {
     </div>
     <div className="home-actions">
       <Button onClick={() => navigate(routes.capture)}>촬영하고 이삿짐 정리하기</Button>
-      <Button variant="secondary" onClick={() => navigate(isMember ? routes.history : routes.login)}>{isMember ? '내 이사 기록 확인하기' : '로그인 / 회원가입'}</Button>
+      <Button variant="secondary" onClick={() => isMember ? navigate(routes.history) : openLogin()}>{isMember ? '내 이사 기록 확인하기' : '로그인 / 회원가입'}</Button>
       {!isMember && <small>로그인하면 내 이사 기록을 확인할 수 있어요.</small>}
     </div>
   </main>;

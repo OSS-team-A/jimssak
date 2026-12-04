@@ -3,7 +3,7 @@ import { BrandHeader } from '../components/common/BrandHeader';
 import { Button } from '../components/common/Button';
 import { ApiError } from '../api/client';
 import { checkComparisonItem, completeComparison, getComparison, sendComparisonChat, type Comparison } from '../api/comparison';
-import { navigate, openAfterAnalysis, openAfterList, routes } from '../app/routes';
+import { navigate, openAfterAnalysis, openAfterList, routes, openLogin } from '../app/routes';
 import { afterIntro, checkLabel, concernItems, loadAfterChat, saveAfterChat, type AfterChatState } from '../features/afterChat';
 import { useReview } from '../features/review';
 import { AfterMoveFooter } from '../components/review/AfterMoveFooter';
@@ -203,11 +203,11 @@ export function AfterMoveChatPage() {
       </section>}
     </div> : <div className="review-gate">
       <p>{!move ? '이사 기록을 찾을 수 없어요. 나의 이사 기록에서 다시 시작해주세요.' : loadError || '이사 후 비교 결과를 불러오고 있어요.'}</p>
-      {(!move || loadError) && <Button variant="secondary" onClick={() => !move ? navigate(routes.history) : loadError.includes('만료') ? navigate(routes.login) : setRetryKey(key => key + 1)}>{!move ? '나의 이사 기록으로' : loadError.includes('만료') ? '로그인하기' : '다시 불러오기'}</Button>}
+      {(!move || loadError) && <Button variant="secondary" onClick={() => !move ? navigate(routes.history) : loadError.includes('만료') ? openLogin() : setRetryKey(key => key + 1)}>{!move ? '나의 이사 기록으로' : loadError.includes('만료') ? '로그인하기' : '다시 불러오기'}</Button>}
     </div>}
     <div className="review-chat-bottom">
       <AfterMoveFooter />
-      {chatError && <p className="review-local-note" role="alert">{chatError} {chatError.includes('만료') ? <button type="button" onClick={() => navigate(routes.login)}>로그인하기</button> : chatError.includes('다시 불러와') && <button type="button" onClick={() => setRetryKey(key => key + 1)}>다시 불러오기</button>}</p>}
+      {chatError && <p className="review-local-note" role="alert">{chatError} {chatError.includes('만료') ? <button type="button" onClick={() => openLogin()}>로그인하기</button> : chatError.includes('다시 불러와') && <button type="button" onClick={() => setRetryKey(key => key + 1)}>다시 불러오기</button>}</p>}
       <form className="review-chat-input" onSubmit={submit}>
         <input value={message} maxLength={1000} onChange={event => setMessage(event.target.value)} placeholder="확인한 내용을 알려주세요" aria-label="확인한 내용" disabled={!canChat} />
         <button type="submit" aria-label="내용 보내기" disabled={!message.trim() || !canChat}><img src={sendIcon} alt="" /></button>

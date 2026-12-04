@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createMove, getMove, uploadAfterMoveVideo, uploadMoveVideo } from '../api/moves';
 import { ApiError } from '../api/client';
-import { navigate, openAfterAnalysis, routes } from '../app/routes';
+import { navigate, openAfterAnalysis, routes, openLogin } from '../app/routes';
 import { BrandHeader } from '../components/common/BrandHeader';
 import { Button } from '../components/common/Button';
 import mascot from '../assets/capture-mascot-prep.png';
@@ -289,7 +289,7 @@ export function CapturePage() {
         {error && <p className="analysis-error" role="alert">{error}</p>}
         <div className="analysis-mascot-frame"><img src={failedMascot} alt="" /></div>
         <div className="analysis-state analysis-state--failed" role="status"><img src={warningIcon} alt="" />영상 업로드 실패!</div>
-        <Button variant="secondary" onClick={() => { if (error.includes('만료')) navigate(routes.login); else if (reviewFile) void upload(reviewFile); else fileRef.current?.click(); }}>{error.includes('만료') ? '로그인하기' : '다시 업로드하기'}</Button>
+        <Button variant="secondary" onClick={() => { if (error.includes('만료')) openLogin(); else if (reviewFile) void upload(reviewFile); else fileRef.current?.click(); }}>{error.includes('만료') ? '로그인하기' : '다시 업로드하기'}</Button>
         <input ref={fileRef} type="file" accept=".mp4,.mov,video/mp4,video/quicktime" onChange={chooseFile} hidden aria-label="다시 업로드할 영상 선택" />
       </div>
     </div> : screen === 'status' && <div className="capture-status">
