@@ -21,6 +21,25 @@ export function closeGuide() {
   else navigate(routes.home);
 }
 
+/** 로그인 화면을 연다. 로그인하면 연 화면(쿼리·화면 기록 상태 포함)으로 돌아간다. */
+export function openLogin() {
+  window.history.pushState({ loginReturnTo: window.location.pathname + window.location.search }, '', routes.login);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+/** 로그인·회원가입 뒤 이동. 로그인을 연 화면이 바로 뒤에 있으면 그 화면으로, 회원가입이거나 연 화면을 모르면 홈으로. */
+export function finishLogin(isSignup: boolean) {
+  const returnTo = window.history.state?.loginReturnTo;
+  if (!isSignup && typeof returnTo === 'string') {
+    // 앞으로 가기로 로그인 화면이 다시 열리지 않게 로그인 기록을 돌아갈 주소로 바꾼 뒤 되돌아간다.
+    window.history.replaceState({}, '', returnTo);
+    window.history.back();
+    return;
+  }
+  window.history.replaceState({}, '', routes.home);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
 export function openHistoryFromChat() {
   window.history.pushState({ historyReturnTo: routes.chat }, '', routes.history);
   window.dispatchEvent(new PopStateEvent('popstate'));

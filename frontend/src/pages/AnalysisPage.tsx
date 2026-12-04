@@ -3,7 +3,7 @@ import { BrandHeader } from '../components/common/BrandHeader';
 import { Button } from '../components/common/Button';
 import { getMove } from '../api/moves';
 import { ApiError } from '../api/client';
-import { navigate, openAfterCapture, routes } from '../app/routes';
+import { navigate, openAfterCapture, routes, openLogin } from '../app/routes';
 import { getComparison, type Comparison } from '../api/comparison';
 import readyMascot from '../assets/analysis-mascot-ready.png';
 import failedMascot from '../assets/analysis-mascot-failed.png';
@@ -64,7 +64,7 @@ export function AnalysisPage() {
   </main>;
 
   if (error && !snapshot) return <main className="app-page analysis-page"><BrandHeader />
-    <div className="analysis-content"><h1>분석 상태를 불러오지 못했어요</h1><p className="analysis-intro">{error}</p><Button variant="secondary" onClick={() => error.includes('만료') ? navigate(routes.login) : retry()}>{error.includes('만료') ? '로그인하기' : '다시 확인하기'}</Button></div>
+    <div className="analysis-content"><h1>분석 상태를 불러오지 못했어요</h1><p className="analysis-intro">{error}</p><Button variant="secondary" onClick={() => error.includes('만료') ? openLogin() : retry()}>{error.includes('만료') ? '로그인하기' : '다시 확인하기'}</Button></div>
   </main>;
 
   return <main className="app-page analysis-page">
@@ -119,7 +119,7 @@ function AfterMoveAnalysis({ moveId, guestToken }: { moveId: string; guestToken:
   }, [status]);
 
   if (error.includes('만료')) return <main className="app-page analysis-page"><BrandHeader />
-    <div className="analysis-content"><h1>로그인이 필요해요</h1><p className="analysis-intro">{error}</p><Button variant="secondary" onClick={() => navigate(routes.login)}>로그인하기</Button></div>
+    <div className="analysis-content"><h1>로그인이 필요해요</h1><p className="analysis-intro">{error}</p><Button variant="secondary" onClick={() => openLogin()}>로그인하기</Button></div>
   </main>;
 
   if (status === 'not_started') return <main className="app-page analysis-page"><BrandHeader />
