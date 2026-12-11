@@ -1,0 +1,839 @@
+{
+  "lvis": {
+    "dataset": "LVIS v1",
+    "source_train_val": "lvis_v1_train(COCO train2017)",
+    "source_test": "lvis_v1_val 중 COCO val2017 출신",
+    "images_written": {
+      "train": 29772,
+      "val": 3000,
+      "test": 1565
+    },
+    "instances": {
+      "train": {
+        "monitor": 2660,
+        "chair": 29865,
+        "table": 12343,
+        "lamp": 3870,
+        "sofa": 4512,
+        "suitcase": 4824,
+        "refrigerator": 2096,
+        "bicycle": 5493,
+        "mirror": 3126,
+        "television": 4564,
+        "desk": 1522,
+        "bed": 3275,
+        "cabinet": 8350,
+        "oven": 2665,
+        "box": 7460,
+        "fan": 685,
+        "dishwasher": 297,
+        "microwave": 1335,
+        "air_conditioner": 1025,
+        "stool": 621,
+        "drawer_chest": 141,
+        "piano": 112,
+        "mattress": 331,
+        "ottoman": 133,
+        "washing_machine": 60,
+        "bookshelf": 101,
+        "wardrobe": 12
+      },
+      "val": {
+        "chair": 3021,
+        "sofa": 443,
+        "table": 1253,
+        "oven": 268,
+        "monitor": 295,
+        "television": 450,
+        "suitcase": 483,
+        "mirror": 364,
+        "box": 601,
+        "lamp": 350,
+        "bicycle": 528,
+        "bed": 326,
+        "cabinet": 697,
+        "microwave": 149,
+        "desk": 140,
+        "piano": 14,
+        "mattress": 23,
+        "refrigerator": 193,
+        "stool": 46,
+        "dishwasher": 20,
+        "air_conditioner": 56,
+        "washing_machine": 8,
+        "fan": 52,
+        "ottoman": 24,
+        "bookshelf": 12,
+        "drawer_chest": 11
+      },
+      "test": {
+        "washing_machine": 1,
+        "box": 7,
+        "chair": 1751,
+        "table": 689,
+        "monitor": 166,
+        "desk": 98,
+        "television": 288,
+        "lamp": 221,
+        "piano": 4,
+        "sofa": 259,
+        "ottoman": 11,
+        "bookshelf": 5,
+        "fan": 41,
+        "bed": 156,
+        "suitcase": 297,
+        "air_conditioner": 30,
+        "mirror": 151,
+        "cabinet": 423,
+        "drawer_chest": 12,
+        "mattress": 13,
+        "stool": 35,
+        "refrigerator": 125,
+        "microwave": 55,
+        "oven": 142,
+        "dishwasher": 21,
+        "bicycle": 310
+      }
+    },
+    "final_classes": [
+      "sofa",
+      "bed",
+      "mattress",
+      "desk",
+      "table",
+      "chair",
+      "stool",
+      "ottoman",
+      "cabinet",
+      "drawer_chest",
+      "bookshelf",
+      "television",
+      "monitor",
+      "refrigerator",
+      "dishwasher",
+      "microwave",
+      "oven",
+      "air_conditioner",
+      "mirror",
+      "lamp",
+      "fan",
+      "suitcase",
+      "box",
+      "bicycle"
+    ],
+    "dropped_classes": [
+      "wardrobe",
+      "washing_machine",
+      "piano"
+    ],
+    "image_downloads": {
+      "train": {
+        "requested": 29772,
+        "already_present": 11865,
+        "downloaded": 17907,
+        "failed": 0,
+        "downloaded_bytes": 0,
+        "mode": "zip"
+      },
+      "val": {
+        "requested": 3000,
+        "already_present": 1141,
+        "downloaded": 1859,
+        "failed": 0,
+        "downloaded_bytes": 0,
+        "mode": "zip"
+      },
+      "test": {
+        "requested": 1565,
+        "already_present": 922,
+        "downloaded": 643,
+        "failed": 0,
+        "downloaded_bytes": 0,
+        "mode": "zip"
+      }
+    },
+    "image_licenses": {
+      "Attribution-NonCommercial-NoDerivs License": 8860,
+      "Attribution-ShareAlike License": 3274,
+      "Attribution License": 5590,
+      "Attribution-NonCommercial-ShareAlike License": 10126,
+      "Attribution-NonCommercial License": 4814,
+      "Attribution-NoDerivs License": 1601,
+      "No known copyright restrictions": 72
+    },
+    "candidate_pool_images": {
+      "trainval": 32772,
+      "test(val2017)": 1565
+    },
+    "label_format": "YOLO-seg polygon (공통 클래스 = COCO 원본 다각형, 신규 클래스 = LVIS 다각형)",
+    "coco_annotations_used": {
+      "common_classes": [
+        "bed",
+        "bicycle",
+        "chair",
+        "microwave",
+        "oven",
+        "refrigerator",
+        "sofa",
+        "suitcase",
+        "table",
+        "television"
+      ],
+      "instances": {
+        "val_json": 4072,
+        "train_json": 78086
+      }
+    },
+    "federated_eval_meta": "test_federated_meta.json"
+  },
+  "occluder_bank": {
+    "source": "lvis_v1_train.json.zip 주석 + 학습 분할 사진",
+    "matched_lvis_categories": [
+      "apron",
+      "bath_towel",
+      "bathrobe",
+      "bedspread",
+      "blanket",
+      "coat",
+      "curtain",
+      "cushion",
+      "dress",
+      "jacket",
+      "jean",
+      "parka",
+      "pillow",
+      "polo_shirt",
+      "quilt",
+      "raincoat",
+      "robe",
+      "scarf",
+      "shirt",
+      "short_pants",
+      "shower_curtain",
+      "skirt",
+      "sweater",
+      "sweatshirt",
+      "tablecloth",
+      "towel",
+      "trousers",
+      "vest"
+    ],
+    "candidates": 20511,
+    "items": 3000,
+    "per_category": {
+      "pillow": 400,
+      "curtain": 298,
+      "jean": 126,
+      "tablecloth": 218,
+      "dress": 134,
+      "cushion": 400,
+      "sweater": 115,
+      "shirt": 203,
+      "scarf": 20,
+      "sweatshirt": 56,
+      "trousers": 77,
+      "skirt": 46,
+      "blanket": 329,
+      "quilt": 74,
+      "towel": 52,
+      "apron": 53,
+      "polo_shirt": 52,
+      "coat": 48,
+      "vest": 30,
+      "bath_towel": 18,
+      "short_pants": 67,
+      "jacket": 131,
+      "bedspread": 30,
+      "shower_curtain": 18,
+      "bathrobe": 3,
+      "raincoat": 2
+    },
+    "rule": "학습 분할 사진만 사용(테스트 누수 없음), 짧은 변 >= min_side, 마스크/박스 >= 0.25"
+  },
+  "occlusion": {
+    "train_occluded_copies": 7944,
+    "train_occluded_copies_with_real_occluder": 4378,
+    "real_occluder_prob": 0.5,
+    "occluder_bank_items": 3000,
+    "rfs": {
+      "threshold": 0.03,
+      "max_repeat": 3,
+      "extra_copies": 1532,
+      "extra_copies_by_class": {
+        "stool": 228,
+        "sofa": 352,
+        "chair": 582,
+        "television": 294,
+        "monitor": 32,
+        "lamp": 195,
+        "fan": 206,
+        "box": 87,
+        "cabinet": 199,
+        "dishwasher": 226,
+        "microwave": 128,
+        "oven": 215,
+        "air_conditioner": 215,
+        "bed": 434,
+        "desk": 33,
+        "table": 255,
+        "refrigerator": 173,
+        "bookshelf": 122,
+        "mirror": 59,
+        "ottoman": 201,
+        "mattress": 227,
+        "drawer_chest": 196,
+        "suitcase": 53,
+        "bicycle": 47
+      },
+      "train_image_fraction_by_class": {
+        "sofa": 0.11575,
+        "bed": 0.0965,
+        "mattress": 0.00672,
+        "desk": 0.03359,
+        "table": 0.31137,
+        "chair": 0.33437,
+        "stool": 0.01102,
+        "ottoman": 0.00346,
+        "cabinet": 0.0566,
+        "drawer_chest": 0.00359,
+        "bookshelf": 0.00205,
+        "television": 0.12052,
+        "monitor": 0.04319,
+        "refrigerator": 0.06308,
+        "dishwasher": 0.00984,
+        "microwave": 0.04172,
+        "oven": 0.07685,
+        "air_conditioner": 0.01115,
+        "mirror": 0.05797,
+        "lamp": 0.05683,
+        "fan": 0.0179,
+        "suitcase": 0.06308,
+        "box": 0.05723,
+        "bicycle": 0.08595
+      }
+    },
+    "test_images": 1565,
+    "test_images_occluded": 1296,
+    "test_objects_occluded": 1585,
+    "test_note": "기존 가림 테스트 재사용",
+    "label_rule": "가리기 전 전체 윤곽(amodal) 유지",
+    "kind": "합성 천 가림 + 실제 물체 가림막"
+  },
+  "occlusion_real_test": {
+    "test_images": 1565,
+    "test_images_occluded": 1294,
+    "test_objects_occluded": 1576,
+    "occluder_bank_items": 3000,
+    "kind": "실제 물체 가림막(LVIS 학습 사진에서 오린 천 종류)",
+    "label_rule": "가리기 전 전체 윤곽(amodal) 유지"
+  },
+  "crack": {
+    "dataset": "crack-seg",
+    "images": {
+      "train": 3717,
+      "val": 200,
+      "test": 112
+    },
+    "instances": {
+      "train": 4893,
+      "val": 249,
+      "test": 148
+    },
+    "unique_source_images": {
+      "train": 1238,
+      "val": 200,
+      "test": 111
+    },
+    "note": "Roboflow 증강 내보내기: 학습 이미지 다수가 같은 원본의 증강본(.rf. 앞 번호가 같음). 분할 간 원본 번호 중복은 전처리 시 확인",
+    "source_overlap_train_test": 0
+  },
+  "homeobjects": {
+    "dataset": "HomeObjects-3K",
+    "images": {
+      "val": 228,
+      "train": 2057,
+      "test": 404
+    },
+    "instances": {
+      "val": {
+        "sofa": 208,
+        "chair": 227,
+        "table": 248,
+        "lamp": 193,
+        "television": 27,
+        "wardrobe": 40,
+        "bed": 17
+      },
+      "train": {
+        "sofa": 1866,
+        "table": 2313,
+        "lamp": 1625,
+        "wardrobe": 428,
+        "chair": 1981,
+        "bed": 133,
+        "television": 305
+      },
+      "test": {
+        "sofa": 398,
+        "table": 469,
+        "lamp": 304,
+        "wardrobe": 109,
+        "chair": 305,
+        "television": 54,
+        "bed": 22
+      }
+    },
+    "classes": [
+      "sofa",
+      "bed",
+      "table",
+      "chair",
+      "wardrobe",
+      "television",
+      "lamp"
+    ],
+    "dropped_source_classes": {
+      "window": 2007,
+      "potted plant": 5037,
+      "photo frame": 3276,
+      "door": 594,
+      "laptop": 106
+    },
+    "label_format": "YOLO detection 박스 (마스크 없음)",
+    "split_note": "원본 val(404장)을 독립 테스트로, 원본 train에서 이미지 단위 검증 분리. 촬영 공간 정보가 없어 같은 방 사진이 train/val에 섞였을 수 있음"
+  },
+  "abo": {
+    "dataset": "ABO",
+    "listings_matched": 9703,
+    "groups_used": 8812,
+    "per_split": {
+      "train": {
+        "items": 6764,
+        "images": 36480,
+        "images_by_type": {
+          "HOME": 7246,
+          "HOME_FURNITURE_AND_DECOR": 4949,
+          "CHAIR": 6411,
+          "LAMP": 2129,
+          "TABLE": 2996,
+          "SOFA": 3090,
+          "SUITCASE": 1299,
+          "LIGHT_FIXTURE": 1899,
+          "STOOL_SEATING": 1340,
+          "RUG": 718,
+          "SHELF": 915,
+          "CABINET": 993,
+          "OTTOMAN": 1108,
+          "DESK": 728,
+          "BED": 295,
+          "DRESSER": 364
+        }
+      },
+      "val": {
+        "items": 1013,
+        "images": 5499,
+        "images_by_type": {
+          "LIGHT_FIXTURE": 236,
+          "SUITCASE": 269,
+          "HOME_FURNITURE_AND_DECOR": 685,
+          "HOME": 1240,
+          "LAMP": 322,
+          "TABLE": 406,
+          "SHELF": 126,
+          "STOOL_SEATING": 167,
+          "OTTOMAN": 89,
+          "BED": 34,
+          "CHAIR": 913,
+          "CABINET": 125,
+          "SOFA": 569,
+          "DESK": 139,
+          "RUG": 139,
+          "DRESSER": 40
+        }
+      },
+      "test": {
+        "items": 1926,
+        "images": 10404,
+        "images_by_type": {
+          "RUG": 185,
+          "CHAIR": 1771,
+          "LIGHT_FIXTURE": 541,
+          "DRESSER": 83,
+          "STOOL_SEATING": 386,
+          "SHELF": 279,
+          "CABINET": 236,
+          "HOME": 2044,
+          "SOFA": 1065,
+          "TABLE": 808,
+          "HOME_FURNITURE_AND_DECOR": 1399,
+          "OTTOMAN": 324,
+          "LAMP": 614,
+          "DESK": 150,
+          "SUITCASE": 446,
+          "BED": 73
+        }
+      }
+    },
+    "image_downloads": {
+      "requested": 52383,
+      "already_present": 0,
+      "downloaded": 52383,
+      "failed": 0,
+      "failed_examples": [],
+      "downloaded_bytes": 389049414,
+      "seconds": 2057.1
+    },
+    "split_rule": "model_number(+brand) 그룹 단위 분할, 공유 사진 제거"
+  },
+  "wood_damage": {
+    "classes": [
+      "hole",
+      "blister",
+      "crack",
+      "scratch"
+    ],
+    "split_fractions": [
+      0.7,
+      0.15,
+      0.15
+    ],
+    "coated_wood": {
+      "train": 226,
+      "val": 47,
+      "test": 62,
+      "boxes": {
+        "hole": 188,
+        "blister": 190,
+        "crack": 225,
+        "scratch": 226
+      },
+      "source_classes": [
+        "hole",
+        "blister",
+        "crack",
+        "scratch"
+      ]
+    },
+    "vsb_wood": {
+      "source_images": 20276,
+      "tiles_pos": {
+        "train": 1438,
+        "val": 314,
+        "test": 315
+      },
+      "tiles_neg": {
+        "train": 2009,
+        "val": 405,
+        "test": 418
+      },
+      "tiles_dropped_ambiguous": 3139,
+      "boxes": {
+        "hole": 494,
+        "blister": 0,
+        "crack": 2136,
+        "scratch": 0
+      },
+      "negative_keep_prob": 0.05,
+      "shards": [
+        "train-00000-of-00005-aee708e5dcec3620.parquet",
+        "train-00001-of-00005-2be8dd5a78dccedb.parquet",
+        "train-00002-of-00005-81cab1be3ef4b976.parquet",
+        "train-00003-of-00005-46f348d8df59f63c.parquet",
+        "train-00004-of-00005-cfde1ad8fb3dd17a.parquet"
+      ]
+    },
+    "images_per_split": {
+      "test_coated": 62,
+      "test_vsb": 733,
+      "train": 3673,
+      "val": 766
+    },
+    "rules": {
+      "vsb_class_map": {
+        "Crack": "crack",
+        "Knot_missing": "hole"
+      },
+      "vsb_dropped": "knot_with_crack 포함 조각, 손상 박스가 조각 경계에 절반 이상 잘린 조각",
+      "vsb_background": "Live_Knot·Dead_Knot·resin·Marrow·Quartzity·Blue_Stain·overgrown = 손상 아님(배경)",
+      "coated_augmented_zips": "사용 안 함(원본에서 만든 사본 → 테스트 누수)"
+    }
+  },
+  "wood_damage_abo": {
+    "base": "/workspace/jimssak_max_20261126/data/datasets/max4_2cec51c3/wood_damage",
+    "abo_negatives_added": {
+      "train": 800,
+      "val": 150,
+      "test_abo_normal": 400
+    },
+    "product_types": [
+      "BED",
+      "BOOKCASE",
+      "CABINET",
+      "CHAIR",
+      "DESK",
+      "DRESSER",
+      "HOME_FURNITURE_AND_DECOR",
+      "OTTOMAN",
+      "SHELF",
+      "SOFA",
+      "STOOL_SEATING",
+      "TABLE"
+    ],
+    "rule": "ABO 분할(train/val/test)을 그대로 따름, 상품당 1장, 빈 라벨 = 손상 없음",
+    "assumption": "ABO 판매용 상품 사진은 손상이 없다고 가정(사람이 한 장씩 확인하지 않음)",
+    "images_per_split": {
+      "test_abo_normal": 400,
+      "test_coated": 62,
+      "test_vsb": 733,
+      "train": 4473,
+      "val": 916
+    }
+  },
+  "x4": {
+    "base_train": "/workspace/jimssak_max_20261126/data/datasets/max3_bae11aed/lvis_seg_occ",
+    "linked_from_base": {
+      "images": 39248,
+      "labels": 39248
+    },
+    "openimages_train": {
+      "source": "Open Images V7 train instance segmentation",
+      "mask_quality": "train: 대화형 분할(작업자가 신경망 출력을 클릭으로 수정, 공식 mIoU 84%)",
+      "class_map": {
+        "sofa": [
+          "/m/02crq1",
+          "/m/03m3pdh",
+          "/m/026qbn5",
+          "/m/0703r8"
+        ],
+        "drawer_chest": [
+          "/m/05kyg_"
+        ],
+        "cabinet": [
+          "/m/047j0r"
+        ],
+        "microwave": [
+          "/m/0fx9l"
+        ],
+        "oven": [
+          "/m/029bxz"
+        ],
+        "suitcase": [
+          "/m/01s55n"
+        ],
+        "box": [
+          "/m/025dyy"
+        ]
+      },
+      "images": 6113,
+      "instances_by_class": {
+        "drawer_chest": 1395,
+        "cabinet": 336,
+        "box": 4176,
+        "oven": 584,
+        "microwave": 440,
+        "sofa": 3317,
+        "suitcase": 559
+      },
+      "dropped_low_predicted_iou_masks": {
+        "sofa": 708,
+        "box": 149,
+        "microwave": 5,
+        "oven": 23,
+        "cabinet": 4,
+        "drawer_chest": 23,
+        "suitcase": 26
+      },
+      "excluded_rotated_images": 38,
+      "excluded_no_image_info": 0,
+      "skipped": {},
+      "image_download": {
+        "requested": 6113,
+        "already_present": 17,
+        "downloaded": 6096,
+        "failed": 0,
+        "failed_examples": [],
+        "downloaded_bytes": 1704264343,
+        "seconds": 339.4
+      },
+      "mask_zips_used": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "zip_suffixes_limit": null,
+      "max_images_per_class": 2000,
+      "license": "주석 CC BY 4.0(Google LLC) / 사진 CC BY 2.0 표기(사진별 보증 없음, 작가·출처는 manifest)"
+    },
+    "fed_valid": {
+      "names": [
+        "sofa",
+        "bed",
+        "mattress",
+        "desk",
+        "table",
+        "chair",
+        "stool",
+        "ottoman",
+        "cabinet",
+        "drawer_chest",
+        "bookshelf",
+        "television",
+        "monitor",
+        "refrigerator",
+        "dishwasher",
+        "microwave",
+        "oven",
+        "air_conditioner",
+        "mirror",
+        "lamp",
+        "fan",
+        "suitcase",
+        "box",
+        "bicycle"
+      ],
+      "common_classes_coco_exhaustive": [
+        "bed",
+        "bicycle",
+        "chair",
+        "microwave",
+        "oven",
+        "refrigerator",
+        "sofa",
+        "suitcase",
+        "table",
+        "television"
+      ],
+      "train_images": 29772,
+      "train_images_with_lvis_entry": 29772,
+      "train_images_missing": 0,
+      "verified_image_fraction_by_class": {
+        "sofa": 1.0,
+        "bed": 1.0,
+        "mattress": 0.0145,
+        "desk": 0.0398,
+        "table": 1.0,
+        "chair": 1.0,
+        "stool": 0.0345,
+        "ottoman": 0.0111,
+        "cabinet": 0.0577,
+        "drawer_chest": 0.0118,
+        "bookshelf": 0.0114,
+        "television": 1.0,
+        "monitor": 0.0505,
+        "refrigerator": 1.0,
+        "dishwasher": 0.0191,
+        "microwave": 1.0,
+        "oven": 1.0,
+        "air_conditioner": 0.02,
+        "mirror": 0.0614,
+        "lamp": 0.0685,
+        "fan": 0.0262,
+        "suitcase": 1.0,
+        "box": 0.065,
+        "bicycle": 1.0
+      },
+      "rule": "공통 품목=COCO 빠짐없음 → 확인됨 / LVIS 전용 품목=하위 카테고리 중 하나 이상이 neg 또는 (라벨 있음 & not_exhaustive 아님)이고, (라벨 있음 & not_exhaustive)인 하위 카테고리가 없을 때 확인됨",
+      "openimages_images_positive_only": 6113
+    },
+    "train_images_total": 45361
+  },
+  "oi_test": {
+    "source": "Open Images V7 validation instance segmentation",
+    "mask_quality": "validation: 수작업 자유 칠하기(공식 자기 일치도 mIoU 90%)",
+    "class_map": {
+      "sofa": [
+        "/m/02crq1",
+        "/m/03m3pdh",
+        "/m/026qbn5",
+        "/m/0703r8"
+      ],
+      "drawer_chest": [
+        "/m/05kyg_"
+      ],
+      "cabinet": [
+        "/m/047j0r"
+      ],
+      "microwave": [
+        "/m/0fx9l"
+      ],
+      "oven": [
+        "/m/029bxz"
+      ],
+      "suitcase": [
+        "/m/01s55n"
+      ],
+      "box": [
+        "/m/025dyy"
+      ]
+    },
+    "images": 273,
+    "instances_by_class": {
+      "suitcase": 28,
+      "box": 104,
+      "microwave": 29,
+      "oven": 28,
+      "drawer_chest": 104,
+      "cabinet": 47,
+      "sofa": 191
+    },
+    "dropped_low_predicted_iou_masks": {},
+    "excluded_rotated_images": 1,
+    "excluded_no_image_info": 0,
+    "skipped": {},
+    "image_download": {
+      "requested": 273,
+      "already_present": 12,
+      "downloaded": 261,
+      "failed": 0,
+      "failed_examples": [],
+      "downloaded_bytes": 68906597,
+      "seconds": 15.6
+    },
+    "mask_zips_used": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f"
+    ],
+    "zip_suffixes_limit": null,
+    "max_images_per_class": null,
+    "license": "주석 CC BY 4.0(Google LLC) / 사진 CC BY 2.0 표기(사진별 보증 없음, 작가·출처는 manifest)",
+    "eval_rule": "사진에 마스크가 있는 품목만 채점, 그 품목도 not_exhaustive(라벨 없는 예측은 오탐으로 세지 않음) → 재현율 중심"
+  },
+  "reuse": {
+    "lvis_seg": "/workspace/jimssak_max_20261126/data/datasets/max_5aaada30/lvis_seg",
+    "lvis_test_occ": "/workspace/jimssak_max_20261126/data/datasets/max_5aaada30/lvis_test_occ",
+    "crackseg": "/workspace/jimssak_max_20261126/data/datasets/max_5aaada30/crackseg",
+    "homeobjects": "/workspace/jimssak_max_20261126/data/datasets/max_5aaada30/homeobjects",
+    "abo": "/workspace/jimssak_max_20261126/data/datasets/max_5aaada30/abo",
+    "wood_damage": "/workspace/jimssak_max_20261126/data/datasets/max_5aaada30/wood_damage",
+    "occluder_bank": "/workspace/jimssak_max_20261126/data/datasets/max3_bae11aed/occluder_bank",
+    "lvis_seg_occ": "/workspace/jimssak_max_20261126/data/datasets/max3_bae11aed/lvis_seg_occ",
+    "lvis_test_occ_real": "/workspace/jimssak_max_20261126/data/datasets/max3_bae11aed/lvis_test_occ_real"
+  }
+}

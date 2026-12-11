@@ -1,0 +1,49 @@
+{
+  "lvis_seg": {
+    "train": 29772,
+    "val": 3000,
+    "test": 1565,
+    "overlap_train_val": 0,
+    "overlap_train_test": 0,
+    "overlap_val_test": 0,
+    "test_all_from_coco_val2017": true
+  },
+  "crackseg": {
+    "train": 3717,
+    "val": 200,
+    "test": 112,
+    "overlap_train_val": 0,
+    "overlap_train_test": 0,
+    "overlap_val_test": 0
+  },
+  "homeobjects": {
+    "train": 2057,
+    "val": 228,
+    "test": 404,
+    "overlap_train_val": 0,
+    "overlap_train_test": 0,
+    "overlap_val_test": 0
+  },
+  "wood_damage": {
+    "train": 3673,
+    "val": 766,
+    "test": 795,
+    "overlap_train_val": 0,
+    "overlap_train_test": 0,
+    "overlap_val_test": 0
+  },
+  "wood_damage_abo": {
+    "train": 4473,
+    "val": 916,
+    "test": 1195,
+    "overlap_train_val": 0,
+    "overlap_train_test": 0,
+    "overlap_val_test": 0
+  },
+  "abo": {
+    "items_in_multiple_splits": 0,
+    "groups_in_multiple_splits": 0
+  },
+  "input_video_in_training": false,
+  "note": "입력 방 영상은 어떤 학습 데이터에도 쓰지 않음(입력 영상은 추론·검수 전용)"
+}

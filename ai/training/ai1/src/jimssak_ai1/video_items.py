@@ -34,13 +34,13 @@ RELINK_CLASS = {"television": "screen", "monitor": "screen", "mattress": "bed"}
 DISPLAY_KO = {"television": "TV·모니터", "monitor": "TV·모니터"}
 # 같은 순간 같은 자리 중복 이름표 묶기(same_object_groups). 영상 3개(방 2·책상 1)에서 한 모니터에
 # monitor·television이 동시에 붙거나, 잘린 모습이 따로 잡혀 화면이 2~3번 세어진 것을 보고 넣음.
-# 2026-12-02 시연 영상: 침대·매트리스 4개, 등받이 두 개짜리 의자 2개,
+# 2026-12-02 실제 방 영상: 침대·매트리스 4개, 등받이 두 개짜리 의자 2개,
 #   선반 윗칸까지 잡은 전자레인지 3개.
 # 수납장·상자는 넣지 않는다(문짝이 나란히 붙거나 상자를 쌓은 경우 실제로 여러 개).
-# 2026-12-03 시연 영상(max6): 행거 한 대가 3번(상자가 서로 97~99% 안에 듦)
+# 2026-12-03 실제 방 영상: 행거 한 대가 3번(상자가 서로 97~99% 안에 듦)
 #   → 행거·선반·책장·제습기 추가.
 # cross_*: 이름이 다른 두 트랙도 같은 순간 상자가 거의 같으면(IoU ≥ cross_iou) 한 물건으로 본다.
-#   시연 영상에서 제습기 하나에 dehumidifier·lamp가 IoU 0.99로 함께 붙음. 수납장·상자는 제외
+#   실제 방 영상에서 제습기 하나에 dehumidifier·lamp가 IoU 0.99로 함께 붙음. 수납장·상자는 제외
 #   (붙박이 줄 판정이 품목 이름을 쓰므로 섞지 않는다).
 SAME_OBJECT = {
     "families": {"screen", "bed", "chair", "sofa", "microwave", "refrigerator", "desk", "table",

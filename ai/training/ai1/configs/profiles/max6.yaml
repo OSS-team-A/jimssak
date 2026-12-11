@@ -1,21 +1,18 @@
-# max6: 시연 영상 맞춤 — 행거·제습기·선반 품목 추가 + 시연 영상 직접 라벨.
-# 2026-12-02 시연 영상을 max4 배포 경로로 돌리니 정답 8개 중 4개만 찾았다(행거·제습기·부엌 선반은 품목에 없고,
-# 책장은 품목에 있으나 못 잡음). 시연 영상 프레임을 라벨해 학습에 넣는다.
-#
-# 주의: 시연 영상 자체를 학습에 쓰므로, 이 모델의 시연 영상 결과는 '미리 본 영상'의 결과다. 일반 성능으로 말하지 않는다.
-#   일반 성능 확인은 같은 LVIS 시험·Open Images 시험·개발용 방 영상(학습에 안 씀)으로 max4와 비교한다.
+# max6: 행거·제습기·선반 품목 추가 + 직접 라벨한 방 사진.
+# 행거·제습기·부엌 선반은 LVIS·COCO에 맞는 품목이 없어 직접 라벨한 방 사진으로 배운다.
+# 일반 성능 확인은 같은 LVIS 시험·Open Images 시험·개발용 방 영상(학습에 안 씀)으로 max4와 비교한다.
 #
 # max4 → max6에서 바꾼 점
 # 1) [이어 배우기] 탐지 모델을 COCO 사전학습이 아니라 max4 m 최종 가중치에서 시작해 적은 epoch만 학습한다.
 #    품목 수가 24 → 27로 늘어 분류 머리는 새로 배운다(ultralytics가 모양이 맞는 가중치만 옮김).
 # 2) [새 품목] shelf(선반)·clothes_rack(행거)·dehumidifier(제습기). LVIS에 맞는 품목이 없어 직접 라벨로만 배운다.
 #    LVIS 사진 속 선반·행거는 라벨이 없어 '없음'으로 배울 수 있다 → 라벨 누락 보정(fed_unverified_weight 0.25)이 일부 줄여 준다.
-# 3) [직접 라벨] 360도 방(max5와 같은 42장, 3번 반복) + 시연 영상(사람 검수한 사진만, 5번 반복).
+# 3) [직접 라벨] 360도 방(max5와 같은 42장, 3번 반복) + 다른 방 하나(사람 검수한 사진만, 5번 반복).
 # 4) [유지] 문(door)은 넣지 않는다(max5에서 현관문을 냉장고로 확정하는 문제가 커짐). 재식별은 max4와 같은 헤드 학습만
 #    (배포는 max4 재식별 헤드를 그대로 쓴다). 손상 학습은 생략.
 #
 profile: max6
-description: max6 — max4 m에서 이어 배우기 + 행거·제습기·선반 + 시연 영상 직접 라벨, max4와 같은 시험 비교
+description: max6 — max4 m에서 이어 배우기 + 행거·제습기·선반 + 직접 라벨한 방 사진, max4와 같은 시험 비교
 
 input_video: data/input_videos/dev_room_01.mp4
 input_video_id: dev_room_01
@@ -63,7 +60,7 @@ x5:                            # 학습 세트 = max4 세트 + 직접 라벨 (da
   add_names: [shelf, clothes_rack, dehumidifier]   # taxonomy.yaml 품목 코드. 모델 품목 24 → 27
   own_labels:                  # label_draft.py to-coco 결과. 품목에 없는 이름(pc_tower·sink·stove·washing_machine 등)은 배경
     - {coco: data/own_labels/photoreal360/coco.json, images: data/own_labels/photoreal360/images, repeat: 3, prefix: own_photoreal360_}
-    - {coco: data/own_labels/demo_room/coco.json, images: data/own_labels/demo_room/images, repeat: 5, prefix: own_demo_room_}
+    - {coco: data/own_labels/room_b/coco.json, images: data/own_labels/room_b/images, repeat: 5, prefix: own_room_b_}
 
 fed_loss:                      # 라벨 누락 보정 (확인 안 된 품목의 '없다' 신호 가중치는 모델별 fed_unverified_weight)
   enabled: true

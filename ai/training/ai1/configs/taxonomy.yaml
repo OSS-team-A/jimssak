@@ -39,7 +39,7 @@ categories:
   - {code: box,             ko: 상자,         coco: null,         lvis: [box, carton],  note: "이사 박스 전용 클래스가 아니라 일반 상자·골판지 상자"}
   - {code: bicycle,         ko: 자전거,       coco: bicycle,      lvis: [bicycle]}
   - {code: piano,           ko: 피아노,       coco: null,         lvis: [piano]}
-  # 2026-12-02: 시연 영상의 행거·제습기·부엌 선반. LVIS·COCO에 맞는 품목이 없어 직접 라벨로만 학습한다.
+  # 행거·제습기·부엌 선반. LVIS·COCO에 맞는 품목이 없어 직접 라벨로만 학습한다.
   # shelf는 사방이 트인 선반(금속 랙·주방 선반). 칸막이 있는 책장은 bookshelf. AI 2는 둘 다 '선반'으로 묶는다.
   - {code: shelf,           ko: 선반,         coco: null,         lvis: [],   note: "직접 라벨만(트인 선반·랙)"}
   - {code: clothes_rack,    ko: 행거,         coco: null,         lvis: [],   note: "직접 라벨만(옷 거는 스탠드형 행거)"}

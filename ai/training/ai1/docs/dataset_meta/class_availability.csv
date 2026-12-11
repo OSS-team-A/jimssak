@@ -1,0 +1,28 @@
+﻿class,ko,lvis_categories,train_instances,val_instances,test_instances,train_images,val_images,test_images,selected,reason
+sofa,소파,sofa,4512,443,259,3446,335,193,yes,
+bed,침대,bed;bunk_bed,3275,326,156,2873,279,142,yes,
+mattress,매트리스,mattress,331,23,13,200,15,10,yes,
+desk,책상,desk,1522,140,98,1000,100,67,yes,
+table,테이블,table;dining_table;coffee_table;kitchen_table,12343,1253,689,9270,950,496,yes,
+chair,의자,chair;armchair;folding_chair;rocking_chair;recliner;highchair,29865,3021,1751,9955,1000,572,yes,
+stool,스툴,stool;step_stool;footstool,621,46,35,328,29,18,yes,
+ottoman,오토만·푸프,ottoman,133,24,11,103,18,8,yes,
+cabinet,수납장,cabinet;cupboard;file_cabinet,8350,697,423,1685,170,92,yes,
+drawer_chest,서랍장,dresser,141,11,12,107,8,9,yes,
+wardrobe,옷장,wardrobe;armoire,12,0,0,9,0,0,no,학습 인스턴스 12 < 40
+bookshelf,책장,bookcase,101,12,5,61,9,4,yes,
+television,TV,television_set,4564,450,288,3588,348,207,yes,
+monitor,모니터,monitor_(computer_equipment) computer_monitor,2660,295,166,1286,116,66,yes,
+refrigerator,냉장고,refrigerator,2096,193,125,1878,175,100,yes,
+washing_machine,세탁기,automatic_washer,60,8,1,50,4,1,no,테스트 인스턴스 1 < 5
+dishwasher,식기세척기,dishwasher,297,20,21,293,19,21,yes,
+microwave,전자레인지,microwave_oven,1335,149,55,1242,125,54,yes,
+oven,오븐,oven,2665,268,142,2288,227,114,yes,
+air_conditioner,에어컨,air_conditioner,1025,56,30,332,32,21,yes,
+mirror,거울,mirror,3126,364,151,1726,175,93,yes,
+lamp,조명·스탠드,lamp;table_lamp,3870,350,221,1692,158,92,yes,
+fan,선풍기,fan,685,52,41,533,42,34,yes,
+suitcase,캐리어,suitcase,4824,483,297,1878,206,103,yes,
+box,상자,box;carton,7460,601,7,1704,176,3,yes,
+bicycle,자전거,bicycle,5493,528,310,2559,243,147,yes,
+piano,피아노,piano,112,14,4,100,14,4,no,테스트 인스턴스 4 < 5
