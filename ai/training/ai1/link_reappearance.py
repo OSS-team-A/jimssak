@@ -31,7 +31,12 @@ from jimssak_ai1.common import (  # noqa: E402
     write_json,
 )
 from jimssak_ai1.pipeline import ITEM_FIELDS  # noqa: E402
-from jimssak_ai1.relink import evaluate_pairs, evidence_image, group_tracks, load_track_items  # noqa: E402
+from jimssak_ai1.relink import (  # noqa: E402
+    evaluate_pairs,
+    evidence_image,
+    group_tracks,
+    load_track_items,
+)
 
 PAIR_FIELDS = [
     "track_a",

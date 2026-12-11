@@ -123,7 +123,7 @@
 
 | 제약 | 선택 | 근거 |
 |---|---|---|
-| **데이터**: 가구 크기 정답 데이터가 적음 | ARKitScenes 실측 3D 상자로 학습·검증, 깊이 모델은 그대로 두고 가벼운 보정 모델만 학습 | 깊이 모델 파인튜닝 시 가로 오차 30.4 → 68.6cm로 악화 |
+| **데이터**: 가구 크기 정답 데이터가 적음 | ARKitScenes 실측 3D 상자로 학습·검증, 깊이 모델은 그대로 두고 가벼운 보정 모델만 학습 | 깊이 모델 파인튜닝 시 가로 오차 30.4 → 68.6cm로 악화 ([실험 기록](docs/multiview-depth-experiment.md)) |
 | **실행환경**: 웹·일반 영상이라 카메라 위치·깊이 센서 없음 | 영상에서 카메라 위치 계산 (OpenCV), 단안 깊이 모델 | 깊이 모델 3종 비교: DAv2 8.36 / Depth Pro 10.07 / ZoeDepth 11.48cm |
 | **자원**: GPU 1장 | 작은 탐지 모델 (YOLO11s/m-seg), 깊이 모델 Small | 탐지 학습 49분 (YOLO11s-seg, RTX PRO 4500 1장) |
 | **시간**: 영상 분석이 오래 걸리고 개발 기간이 짧음 | 분석을 별도 GPU 작업으로 분리, 백엔드는 AI와 같은 Python(FastAPI) | 분석 중에도 서버가 바로 응답, 분석 결과 형식(`AnalysisResultV2`) 공유 |
@@ -134,8 +134,8 @@
 - **입력**: 품목, 치수 종류(가로·앞뒤·높이), 세 치수 측정값, 본 장면 수, 측정 방식
 - **목표**: `log(정답 ÷ 측정값)` (몇 배 틀렸는지)의 제곱오차 최소화
 - **모델**: scikit-learn `HistGradientBoostingRegressor` (트리 300개, 깊이 3, 학습률 0.05). 학습된 트리는 JSON으로 저장해 서비스에서는 NumPy만으로 실행합니다.
-- **검증**: 방 단위 5묶음 교차검증. 같은 방의 가구가 학습과 평가에 섞이지 않습니다. 트리 150개 이후로는 처음 보는 방의 오차가 줄지 않습니다(학습 곡선).
-- 코드: [`ai/measurement/learned_correction.py`](ai/measurement/learned_correction.py)
+- **검증**: 방 단위 5묶음 교차검증. 같은 방의 가구가 학습과 평가에 섞이지 않습니다. 트리 150개 이후로는 처음 보는 방의 오차가 줄지 않습니다([학습 곡선](experiments/size-estimation/results/learning-curve.json)).
+- 코드: [`ai/measurement/learned_correction.py`](ai/measurement/learned_correction.py) · 학습 데이터·학습 곡선·품목별 오차: [`docs/size-calibration.md`](docs/size-calibration.md#학습형-보정-일반-영상)
 
 ## 4. 기술 스택
 

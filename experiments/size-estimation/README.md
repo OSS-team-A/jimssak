@@ -30,3 +30,15 @@ python experiments/size-estimation/arkitscenes/train_depth.py
 ARKitScenes는 Apple 서버에서 선택한 스캔의 카메라·주석과 프레임을 내려받는다. 합성 실험의 실영상 평가를 다시 실행하려면 `--real-corners`로 로컬 주석 JSON을 전달한다. 각 행의 키는 `corners`(1080 × 1920 이미지의 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래), `reference_width_cm`, `catalog_height_cm`, `focal_hint_px`다. 실영상의 원본과 비공개 좌표, 모델 바이너리는 로컬에 보관한다. [Apple ARKitScenes 데이터 안내](https://github.com/apple-aiml-research/ARKitScenes/blob/main/DATA.md)
 
 `observed-results.json`은 최초 실행 결과다. 재실행은 각 폴더의 로컬 결과 파일을 갱신한다.
+
+## 짐줄자 학습형 보정 근거 자료
+
+서비스에 들어간 학습형 보정(`ai/measurement/learned_correction.py`)의 학습 데이터와 검증 결과다. 설명과 표는 [`docs/size-calibration.md`](../../docs/size-calibration.md#학습형-보정-일반-영상)에 있다.
+
+| 파일 | 내용 |
+|---|---|
+| [`build_train_eval_400.sh`](build_train_eval_400.sh) | ARKitScenes Training 폴드 방 400곳으로 추가 학습 데이터(`outputs/train-eval-400`)를 만든다 |
+| [`learning_curve.py`](learning_curve.py) → [`results/learning-curve.json`](results/learning-curve.json) | 트리 수에 따른 평균 오차 (방 단위 5묶음 교차검증) |
+| [`per_label_errors.py`](per_label_errors.py) → [`results/per-label-errors.json`](results/per-label-errors.json) | 품목별·축별 오차 (방 하나씩 빼는 배포 절차 그대로) |
+
+깊이 모델 자체를 센서 깊이로 추가 학습한 실험은 [`docs/multiview-depth-experiment.md`](../../docs/multiview-depth-experiment.md)에 있다.

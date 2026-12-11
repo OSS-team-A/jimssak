@@ -117,4 +117,52 @@ python -m ai.measurement.learned_correction fit \
     --objects outputs/arkitscenes-dev-objects.csv \
     --output ai/measurement/calibration/learned-depth-anything-v2.json
 ```
-Training 폴드 데이터는 `outputs/more-data/run.sh`로 만들었다(장면 목록 `experiments/size-estimation/arkitscenes-train-scans.txt`, 방마다 장면 하나, seed 20261130).
+Training 폴드 데이터는 [`experiments/size-estimation/build_train_eval_400.sh`](../experiments/size-estimation/build_train_eval_400.sh)로 만든다(장면 목록 `experiments/size-estimation/arkitscenes-train-scans.txt`, 방마다 장면 하나, seed 20261130).
+
+### 학습 곡선 (트리 수에 따른 평균 오차)
+
+같은 특징과 설정(`PARAMS`)으로 방을 5묶음으로 나눠 학습하고, 트리를 하나씩 더할 때마다 평균 절대오차를 쟀다.
+치수 1,356개, 방 258곳. 크기 분포는 적용하지 않은 값이라 최종 10.78cm보다 조금 크다.
+
+| 트리 수 | 1 | 10 | 50 | 100 | 150 | 200 | 300 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 학습에 쓴 방 | 14.09 | 12.86 | 10.96 | 10.17 | 9.75 | 9.47 | 8.99 |
+| **처음 보는 방** | 14.14 | 13.02 | 11.60 | 11.30 | **11.22** | 11.24 | 11.31 |
+
+보정 전 오차는 27.13cm다. 처음 보는 방의 오차는 트리 167개에서 가장 작고(11.21cm), 그 뒤로는 학습에 쓴 방만 더 맞춰진다.
+트리 300개는 처음 정한 설정값이며 이 곡선을 보고 고른 값은 아니다. 150개 정도로 줄여도 성능은 같다.
+
+```bash
+PYTHONPATH=. python experiments/size-estimation/learning_curve.py \
+    --set outputs/dev-eval-200 --set outputs/train-eval-400 \
+    --metadata outputs/arkit-depth-fix/metadata.csv \
+    --output experiments/size-estimation/results/learning-curve.json
+```
+결과: [`experiments/size-estimation/results/learning-curve.json`](../experiments/size-estimation/results/learning-curve.json)
+
+### 품목별·축별 오차 (개발용 장면 200개, 배포 절차 그대로)
+
+위 결과표와 같은 방식(방 하나씩 빼고 트리·오차 모델·크기 분포를 모두 다시 학습)으로 잰 치수 504개를 품목과 축으로 나눴다.
+
+| 구분 | 치수 수 | 보정 전 | 평균 오차 | 중앙값 | 10cm 이내 |
+|---|---:|---:|---:|---:|---:|
+| 전체 | 504 | 27.9 | **10.8** | 7.0 | 62% |
+| 가로 | 168 | 39.9 | 14.4 | 9.3 | 53% |
+| 앞뒤 | 168 | 22.3 | 6.6 | 5.0 | 75% |
+| 높이 | 168 | 21.6 | 11.4 | 7.7 | 57% |
+| 수납장(cabinet) | 207 | 29.0 | 12.7 | 7.6 | 57% |
+| 테이블(table) | 108 | 25.4 | 11.2 | 8.4 | 56% |
+| 의자(chair) | 102 | 31.4 | 6.8 | 5.8 | 75% |
+| 스툴(stool) | 57 | 21.9 | 6.8 | 5.2 | 79% |
+| 선반(shelf) | 15 | 36.9 | 12.4 | 10.8 | 47% |
+
+가로 오차가 가장 크고, 의자·스툴처럼 작은 가구가 정확하다. 소파(9개), 침대(3개), 세탁기(3개)는 표본이 너무 적어 표에서 뺐다(결과 파일에는 있다).
+
+```bash
+PYTHONPATH=. python experiments/size-estimation/per_label_errors.py \
+    --set outputs/dev-eval-200 --set outputs/train-eval-400 \
+    --metadata outputs/arkit-depth-fix/metadata.csv \
+    --objects outputs/arkitscenes-dev-objects.csv --evaluate dev-eval-200 \
+    --output experiments/size-estimation/results/per-label-errors.json
+```
+결과: [`experiments/size-estimation/results/per-label-errors.json`](../experiments/size-estimation/results/per-label-errors.json)
