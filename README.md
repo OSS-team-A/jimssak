@@ -136,6 +136,7 @@
 - **모델**: scikit-learn `HistGradientBoostingRegressor` (트리 300개, 깊이 3, 학습률 0.05). 학습된 트리는 JSON으로 저장해 서비스에서는 NumPy만으로 실행합니다.
 - **검증**: 방 단위 5묶음 교차검증. 같은 방의 가구가 학습과 평가에 섞이지 않습니다. 트리 150개 이후로는 처음 보는 방의 오차가 줄지 않습니다([학습 곡선](experiments/size-estimation/results/learning-curve.json)).
 - 코드: [`ai/measurement/learned_correction.py`](ai/measurement/learned_correction.py) · 학습 데이터·학습 곡선·품목별 오차: [`docs/size-calibration.md`](docs/size-calibration.md#학습형-보정-일반-영상)
+- 처음부터 다시 학습하기(ARKitScenes 내려받기부터): [`docs/size-calibration.md`](docs/size-calibration.md#처음부터-다시-학습하기)
 
 ## 4. 기술 스택
 
@@ -358,6 +359,7 @@ jimssak/
 
 - 가중치는 Git이 아니라 GitHub Release로 공유합니다. 깊이 모델 Release에는 원본 라이선스 파일(Apache-2.0)을 함께 올렸습니다.
 - 평가 데이터 원본과 개인 방 영상은 저장소에 올리지 않습니다.
+- ARKitScenes 출처: Baruch et al., "ARKitScenes: A Diverse Real-World Dataset for 3D Indoor Scene Understanding Using Mobile RGB-D Data", NeurIPS 2021 Datasets and Benchmarks Track. 원본은 저장소에 올리지 않고, 장면 번호 목록(`experiments/size-estimation/`)과 학습한 보정 모델만 올립니다.
 - 외부 API: 행정안전부 주소 검색, 공공데이터포털 건축물대장, 카카오 로컬·길찾기, 채팅형 목록 수정용 LLM API.
 - AI 도구: 코드 작성·리뷰·문서화에 Claude Code를 사용했습니다(해당 커밋에 `Co-Authored-By: Claude` 표기).
 

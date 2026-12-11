@@ -119,6 +119,51 @@ python -m ai.measurement.learned_correction fit \
 ```
 Training 폴드 데이터는 [`experiments/size-estimation/build_train_eval_400.sh`](../experiments/size-estimation/build_train_eval_400.sh)로 만든다(장면 목록 `experiments/size-estimation/arkitscenes-train-scans.txt`, 방마다 장면 하나, seed 20261130).
 
+### 처음부터 다시 학습하기
+
+`outputs/`는 git에 올라가지 않으므로, 새로 받은 저장소에서는 아래 순서로 학습 데이터를 직접 만든다.
+1~4번은 Apple 서버에서 [ARKitScenes](https://github.com/apple/ARKitScenes)를 내려받는다(인터넷 필요, 받는 파일 약 5GB).
+내려받아 쓰는 것은 ARKitScenes [라이선스](https://github.com/apple/ARKitScenes/blob/main/LICENSE)에 동의하는 것이다.
+4번과 5번은 장면 600개를 깊이 모델로 재므로 오래 걸린다. GPU나 Apple Silicon 맥을 권장한다.
+
+```bash
+# 0. 패키지와 깊이 모델 (체크포인트 받는 법은 README "실행 방법"의 GitHub Release 안내)
+pip install -e '.[vision,depth,train]'
+
+# 1. ARKitScenes 영상 목록(metadata.csv). 경로는 기존 명령들과 맞춘 것이다.
+mkdir -p outputs/arkit-depth-fix
+curl -L -o outputs/arkit-depth-fix/metadata.csv \
+    https://docs-assets.developer.apple.com/ml-research/datasets/arkitscenes/v1/raw/metadata.csv
+
+# 2. 개발용 가구 목록과 정답 치수 (크기 분포와 채점에 쓴다)
+python -m ai.training.arkitscenes_split objects \
+    experiments/size-estimation/arkitscenes-split.json --side development \
+    --metadata outputs/arkit-depth-fix/metadata.csv \
+    --annotations outputs/arkitscenes-annotations --download \
+    --output outputs/arkitscenes-dev-objects.csv
+
+# 3. 개발용 장면 200개 (기본 seed 20261125로 고르면 학습에 쓴 200개와 같은 장면이 나온다)
+python -m ai.training.arkitscenes_jobs experiments/size-estimation/arkitscenes-split.json \
+    --metadata outputs/arkit-depth-fix/metadata.csv --scenes 200 \
+    --cache outputs/arkitscenes-cache --output outputs/dev-eval-200
+python -m ai.measurement.moving_video outputs/dev-eval-200/job.json \
+    --model depth-anything-v2 --device auto --output outputs/dev-eval-200/dav2.json
+
+# 4. Training 폴드 방 400곳
+bash experiments/size-estimation/build_train_eval_400.sh
+
+# 5. 학습 (위 "재현" 명령과 같다)
+python -m ai.measurement.learned_correction fit \
+    --set outputs/dev-eval-200 --set outputs/train-eval-400 \
+    --metadata outputs/arkit-depth-fix/metadata.csv \
+    --evaluate outputs/dev-eval-200 \
+    --size-prior ai/measurement/calibration/size-prior-depth-anything-v2.json \
+    --objects outputs/arkitscenes-dev-objects.csv \
+    --output ai/measurement/calibration/learned-depth-anything-v2.json
+```
+
+최종 평가용 장면(holdout)은 3번과 4번 어디에도 들어가지 않는다. `arkitscenes_jobs`가 섞이면 멈춘다.
+
 ### 학습 곡선 (트리 수에 따른 평균 오차)
 
 같은 특징과 설정(`PARAMS`)으로 방을 5묶음으로 나눠 학습하고, 트리를 하나씩 더할 때마다 평균 절대오차를 쟀다.
