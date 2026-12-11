@@ -64,10 +64,10 @@ DEFAULTS = {
     # 이유 kitchen_builtin_appliance로 남는다.
     "kitchen_builtin_labels": ["oven", "dishwasher"],
     # 이 품목은 이사 목록(가구·가전)에 넣지 않는다(2026-12-03 사용자 결정: 상자는 가구가 아님.
-    # 시연 영상에서 선반 위 우유갑·종이팩이 상자로 잡힘). 뺀 그룹은 extra.dropped_labels.
+    # 실제 방 영상에서 선반 위 우유갑·종이팩이 상자로 잡힘). 뺀 그룹은 extra.dropped_labels.
     "drop_labels": ["box"],
     # 이 품목이 거의 모든 프레임에서 화면 맨 위에 붙어 있고 화면 위쪽에서 끝나면 천장 조명으로 보고
-    # 뺀다(2026-12-03 사용자 확인: 시연 영상·다른 방 영상에서 천장 조명판이 '조명·스탠드'로 잡힘.
+    # 뺀다(2026-12-03 사용자 확인: 실제 방 영상 2개에서 천장 조명판이 '조명·스탠드'로 잡힘.
     # 바닥·책상 스탠드는 이렇게 잡힌 적 없음).
     # 뺀 그룹은 extra.dropped_labels에 이유 ceiling_fixture로 남는다.
     "ceiling_labels": ["lamp"],

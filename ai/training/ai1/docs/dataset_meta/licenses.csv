@@ -1,0 +1,15 @@
+﻿dataset,license,source,role,domain_gap
+LVIS v1 (Large Vocabulary Instance Segmentation),주석: LVIS 홈페이지 기준 CC BY 4.0 (홈페이지가 JS 렌더링이라 자동 확인 실패 → 보고서에 '수동 확인 필요' 표시). 이미지: COCO/Flickr 이미지별 라이선스 (json의 licenses 필드: CC BY-NC-SA 2.0 등 이미지마다 다름),"lvis_v1_val.json 'licenses' 필드(확인), lvisdataset.org",이사 물품 인스턴스 세그멘테이션 학습·평가 (실제 다각형 마스크),
+COCO 2017 images,"주석 CC BY 4.0(COCO 이용약관 기준), 이미지별 Flickr 라이선스 (LVIS json licenses 필드로 이미지마다 기록)",,LVIS 이미지 원본,
+Ultralytics HomeObjects-3K,AGPL-3.0 (Ultralytics 문서의 dataset license 필드: https://www.ultralytics.com/license),https://docs.ultralytics.com/datasets/detect/homeobjects-3k,"실내 가구 객체 탐지(박스) 학습·평가 — 옷장 등 마스크 없는 품목 보완, 실내 도메인 독립 테스트",
+Ultralytics Crack Segmentation,Public Domain Mark 1.0 (Ultralytics 문서 dataset license 필드),https://docs.ultralytics.com/datasets/segment/crack-seg,균열(crack) 손상 세그멘테이션 학습·평가 (도로·벽 균열 — 가구 아님),도로·콘크리트 벽 균열. 가구·가전 표면 손상과 재질·형태가 다름
+Amazon Berkeley Objects (ABO),CC BY 4.0 (홈페이지 문구 및 abo-listings.tar 안의 LICENSE-CC-BY-4.0.txt 확인),https://amazon-berkeley-objects.s3.amazonaws.com/index.html,"물품 재식별(같은 상품의 다중 시점 사진) 학습·평가, 이사 전후 매칭 합성 평가, 합성 손상 변화 평가 기반 이미지",쇼핑몰 카탈로그 사진(흰 배경·연출 사진 포함). 실제 방 영상의 조명·가림·흐림과 다름
+VisA (Visual Anomaly),CC BY 4.0 (spot-diff README 'The data is released under the CC BY 4.0 license.'),https://github.com/amazon-science/spot-diff,비정형 표면 이상(손상) 탐지 — PatchCore 이상 탐지 학습·평가,PCB·캡슐·양초·과자 등 산업 부품. 가구 손상과 동일하지 않음 — 이상 탐지 알고리즘 검증용
+Water-Based Coated Wood Products surface defects (Zenodo 15679291),"CC BY 4.0 (Zenodo 레코드 메타데이터 license id cc-by-4.0, 2026-11-26 API로 확인)",https://zenodo.org/api/records/15679291,가구용 도장 목재 표면 손상(구멍·기포·균열·긁힘) 탐지 학습·평가 (박스),수성 도장 목재 패널 600×600 클로즈업. 완성 가구를 방에서 찍은 영상과 거리·조명이 다름
+"VSB wood surface defects (Kodytek et al. 2022, Hugging Face 미러 iluvvatar/wood_surface_defects)","CC BY 4.0 (Hugging Face 데이터 카드 license 필드 cc-by-4.0, 2026-11-26 API로 확인)",https://huggingface.co/api/datasets/iluvvatar/wood_surface_defects,원목 판재 균열·옹이 빠짐(구멍) 탐지 학습·평가 (박스),제재소 원목 판재 라인스캔. 옹이·송진 등 나무 고유 무늬가 많고 도장·조립된 가구와 다름
+Open Images V7 (instance segmentation),"주석 CC BY 4.0 (Google LLC), 사진 CC BY 2.0으로 표기 — 사진별 라이선스 보증 없음, 작가·출처는 openimages_*_manifest.csv",https://storage.googleapis.com/openimages/web/factsfigures_v7.html,max4: 약한 품목(소파·서랍장·서류함·전자레인지·오븐·캐리어·상자) 학습 윤곽 보충(train) + 재현율 중심 윤곽 시험(validation),"Flickr 일반 사진. 실내 가구 외 장면·물체가 많고, 'Box'에는 골판지 인형 같은 사례도 포함"
+MVTec AD,-,,제외,"다운로드 페이지가 신청 양식(이름·이메일) 뒤에 있어 자동 다운로드 불가, 라이선스 CC BY-NC-SA 4.0 (비상업). VisA로 대체"
+Objects365,-,,제외,"박스 라벨만 있고 전체 용량이 매우 큼(Ultralytics 설정 기준 수백 GB). 마스크 학습 불가, 서버 쿼터·시간 대비 비효율"
+ADE20K,-,,제외,Ultralytics 설정은 의미 분할(semantic)용이며 다운로드 안내가 수동(manual). 인스턴스 학습에 바로 쓰기 어려움
+가구 파손 데이터셋(Roboflow Universe 등),-,,제외,API 키(계정) 필요 → 무인 자동화 불가. 실제 가구 손상 성능은 미측정으로 보고
+CO3D / TAO (다중 시점·추적),-,,제외,수 TB 규모 또는 하위 데이터별 별도 동의 필요 → 합성 추적 벤치마크와 ABO 재식별로 대체

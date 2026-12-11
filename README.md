@@ -242,6 +242,9 @@ python -m ai.service.worker --server http://localhost:8000 \
 - `JIMSSAK_AI1_DEVICE`는 `cpu` 또는 `cuda:0`입니다(짐스캐너는 `mps`를 받지 않습니다).
   깊이 모델은 `--device auto`로 맥 GPU(mps)·CUDA·CPU 중 가능한 것을 씁니다.
 - 짐스캐너 없이 흐름만 확인하려면 `--recognizer` 대신 `--prepared-job <측정 작업 JSON>`을 씁니다.
+- 더 많이 학습한 짐스캐너 가중치(24종, YOLO11m-seg 등)는 [`ai1-weights-max4`](https://github.com/OSS-team-A/jimssak/releases/tag/ai1-weights-max4),
+  학습 데이터 목록·라벨과 손상 비교 세트는 [`ai1-open-data`](https://github.com/OSS-team-A/jimssak/releases/tag/ai1-open-data)에 있습니다.
+  출처·라이선스·다시 만드는 방법: [짐스캐너 데이터셋](ai/training/ai1/docs/datasets.md)
 - 공개 Release의 짐스캐너 가중치는 재현용 기본 모델(YOLO11s-seg, standard)입니다. 시연 서버는 추가 학습한 가중치를 쓰며,
   윈도우 GPU PC 배포 묶음은 [`ai/training/ai1/deploy/windows_worker/`](ai/training/ai1/deploy/windows_worker/)에 있습니다.
 - 자세한 내용: [AI 분석기](docs/ai-worker.md), [짐스캐너 → 짐줄자 연결 규칙](docs/ai1-handoff-for-ai2.md)

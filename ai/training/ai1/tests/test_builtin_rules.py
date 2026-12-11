@@ -238,7 +238,8 @@ def test_same_moment_rule_ignores_other_classes(tmp_path):
 
 
 def test_same_moment_clothes_rack_and_cross_name(tmp_path):
-    """시연 영상 사례: 행거 한 대에 상자 3개(서로 안에 듦) → 하나, 제습기에 lamp가 같이 붙음 → 하나.
+    """실제 방 영상 사례: 행거 한 대에 상자 3개(서로 안에 듦) → 하나,
+    제습기에 lamp가 같이 붙음 → 하나.
     이름은 더 오래 보인 dehumidifier."""
     run = tmp_path / "run"
     run.mkdir()
