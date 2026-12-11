@@ -10,7 +10,7 @@
 
 | 열 | 작성법 | 예시 |
 |---|---|---|
-| `video_id` | `infer.py --video-id`와 같은 값 | `unnie_room_01` |
+| `video_id` | `infer.py --video-id`와 같은 값 | `dev_room_01` |
 | `item_id` | 영상 안에서 실물 하나당 고유 ID. 이름이 비슷해도 다른 실물이면 다른 ID | `bed_01`, `chair_01`, `chair_02` |
 | `category` | `configs/taxonomy.yaml`의 code 중 하나 (없으면 `other`) | `bed` |
 | `box_fit` | `fits` / `no_fit` / `unknown` — 60×40×40cm 박스에 현재 형태 그대로 넣고 닫을 수 있는가 | `no_fit` |
@@ -107,7 +107,7 @@ python make_review_sheet.py --items runs/B0/<run>/items.csv --out annotations/ma
 
 ## 4. 독립 평가용으로 추가 촬영할 장면
 
-최종 test는 **언니방과 다른 방·다른 실물**이어야 한다. 촬영 규칙(모든 영상 공통):
+최종 test는 **개발용 방과 다른 방·다른 실물**이어야 한다. 촬영 규칙(모든 영상 공통):
 - 세로 또는 가로 중 하나로 통일, 20~60초, 천천히 한 바퀴 + 처음 위치로 돌아오기(재등장 장면 확보).
 - 방마다 촬영 세션 1~2편. 같은 방의 영상은 같은 분할에만 넣는다.
 

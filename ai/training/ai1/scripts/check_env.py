@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """컨테이너(환경 창)에서 실행: PyTorch·CUDA·GPU·OpenCV 영상 디코딩·YOLO 실제 실행을 확인한다.
 
-    python scripts/check_env.py --require-gpu --video /workspace/jimssak_data/videos/언니방영상.mp4
+    python scripts/check_env.py --require-gpu --video /workspace/jimssak_data/videos/dev_room_01.mp4
     --yolo
 
 장치 목록만 보지 않고 실제 CUDA 텐서 연산(행렬곱·conv)과 CPU 결과 비교를 수행한다.

@@ -2,8 +2,8 @@
 profile: smoke
 description: 파이프라인 점검 — 모든 단계를 최소 데이터로 실행
 
-input_video: data/input_videos/언니방영상.mp4
-input_video_id: unnie_room_01
+input_video: data/input_videos/dev_room_01.mp4
+input_video_id: dev_room_01
 video_max_frames: 90          # 영상 추론은 앞 90프레임만
 
 gpu:

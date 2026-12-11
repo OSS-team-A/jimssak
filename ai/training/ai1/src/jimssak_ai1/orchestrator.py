@@ -1063,7 +1063,7 @@ def st_split_check(c: Ctx):
     }
     rep["input_video_in_training"] = False
     rep["note"] = (
-        "언니방영상.mp4는 어떤 학습 데이터에도 쓰지 않음(입력 영상은 추론·검수 전용)"
+        "dev_room_01.mp4는 어떤 학습 데이터에도 쓰지 않음(입력 영상은 추론·검수 전용)"
     )
     write_json(c.run / "datasets" / "split_report.json", rep)
     bad = [
