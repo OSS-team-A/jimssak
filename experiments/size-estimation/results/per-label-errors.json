@@ -1,0 +1,126 @@
+{
+ "all": {
+  "dimensions": 504,
+  "objects_approx": 168,
+  "mean_true_cm": 60.1,
+  "raw_mae_cm": 27.9,
+  "mae_cm": 10.8,
+  "median_cm": 7.0,
+  "within_10cm": 0.62,
+  "within_10pct": 0.4
+ },
+ "by_axis": {
+  "width": {
+   "dimensions": 168,
+   "objects_approx": 56,
+   "mean_true_cm": 62.8,
+   "raw_mae_cm": 39.9,
+   "mae_cm": 14.4,
+   "median_cm": 9.3,
+   "within_10cm": 0.53,
+   "within_10pct": 0.32
+  },
+  "depth": {
+   "dimensions": 168,
+   "objects_approx": 56,
+   "mean_true_cm": 43.7,
+   "raw_mae_cm": 22.3,
+   "mae_cm": 6.6,
+   "median_cm": 5.0,
+   "within_10cm": 0.75,
+   "within_10pct": 0.46
+  },
+  "height": {
+   "dimensions": 168,
+   "objects_approx": 56,
+   "mean_true_cm": 73.7,
+   "raw_mae_cm": 21.6,
+   "mae_cm": 11.4,
+   "median_cm": 7.7,
+   "within_10cm": 0.57,
+   "within_10pct": 0.42
+  }
+ },
+ "by_label": {
+  "cabinet": {
+   "dimensions": 207,
+   "objects_approx": 69,
+   "mean_true_cm": 63.5,
+   "raw_mae_cm": 29.0,
+   "mae_cm": 12.7,
+   "median_cm": 7.6,
+   "within_10cm": 0.57,
+   "within_10pct": 0.39
+  },
+  "table": {
+   "dimensions": 108,
+   "objects_approx": 36,
+   "mean_true_cm": 59.2,
+   "raw_mae_cm": 25.4,
+   "mae_cm": 11.2,
+   "median_cm": 8.4,
+   "within_10cm": 0.56,
+   "within_10pct": 0.35
+  },
+  "chair": {
+   "dimensions": 102,
+   "objects_approx": 34,
+   "mean_true_cm": 61.6,
+   "raw_mae_cm": 31.4,
+   "mae_cm": 6.8,
+   "median_cm": 5.8,
+   "within_10cm": 0.75,
+   "within_10pct": 0.51
+  },
+  "stool": {
+   "dimensions": 57,
+   "objects_approx": 19,
+   "mean_true_cm": 40.5,
+   "raw_mae_cm": 21.9,
+   "mae_cm": 6.8,
+   "median_cm": 5.2,
+   "within_10cm": 0.79,
+   "within_10pct": 0.42
+  },
+  "shelf": {
+   "dimensions": 15,
+   "objects_approx": 5,
+   "mean_true_cm": 53.1,
+   "raw_mae_cm": 36.9,
+   "mae_cm": 12.4,
+   "median_cm": 10.8,
+   "within_10cm": 0.47,
+   "within_10pct": 0.27
+  },
+  "sofa": {
+   "dimensions": 9,
+   "objects_approx": 3,
+   "mean_true_cm": 86.7,
+   "raw_mae_cm": 23.7,
+   "mae_cm": 18.0,
+   "median_cm": 19.7,
+   "within_10cm": 0.11,
+   "within_10pct": 0.11
+  },
+  "bed": {
+   "dimensions": 3,
+   "objects_approx": 1,
+   "mean_true_cm": 118.7,
+   "raw_mae_cm": 11.0,
+   "mae_cm": 40.7,
+   "median_cm": 28.3,
+   "within_10cm": 0.33,
+   "within_10pct": 0.33
+  },
+  "washer": {
+   "dimensions": 3,
+   "objects_approx": 1,
+   "mean_true_cm": 69.6,
+   "raw_mae_cm": 24.0,
+   "mae_cm": 14.0,
+   "median_cm": 16.5,
+   "within_10cm": 0.33,
+   "within_10pct": 0.33
+  }
+ }
+}
