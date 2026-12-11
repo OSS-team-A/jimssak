@@ -74,7 +74,8 @@ def main(argv=None) -> int:
     print(f"dimensions {report['dimensions']}, rooms {report['rooms']}, "
           f"raw {report['raw_mae_cm']} cm, best {report['best_trees']} trees")
     for s in report["summary"]:
-        print(f"{s['trees']:>4} trees  train {s['train_mae_cm']:>6}  held-out {s['held_out_mae_cm']:>6}")
+        print(f"{s['trees']:>4} trees  train {s['train_mae_cm']:>6}  "
+              f"held-out {s['held_out_mae_cm']:>6}")
     return 0
 
 

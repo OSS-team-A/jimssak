@@ -22,7 +22,15 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common_env import LOGS, TEAM, WORK, ConfigError, build_env, missing_files, read_config  # noqa: E402
+from common_env import (  # noqa: E402
+    LOGS,
+    TEAM,
+    WORK,
+    ConfigError,
+    build_env,
+    missing_files,
+    read_config,
+)
 
 RECOGNIZER = "jimssak_ai1.service_recognizer:recognize"
 
