@@ -7,19 +7,24 @@ one-to-one with an item of the same kind in the after-move video by how alike th
 (the recognizer's appearance embedding, ``ai1_extra["group_embeddings"]``).
 
 - paired → ``ok``
+- paired, but damage is seen on its after-move photos that none of its before-move photos
+  show → ``changed`` (``ai.service.damage``; only when a damage check is given)
 - not paired → ``missing`` (it may simply not have been filmed, so the user is asked)
 
-State changes (``changed``, e.g. new damage) are not judged yet: an item that is found is ``ok``.
 Without embeddings (a recognizer that gives none), items are paired by kind only.
 """
 
 from __future__ import annotations
 
+import logging
 import math
 from collections import defaultdict
 
 from ai.measurement.refine import LABEL_KO, canonical_label
+from ai.service import damage as damage_check
 from ai.service import photos
+
+log = logging.getLogger(__name__)
 
 SCHEMA_VERSION = "1.0"
 # Two looks of the same item at or above this cosine similarity are taken as the same item.
@@ -146,9 +151,18 @@ def pair(before: Seen, after: Seen, wanted: list[tuple[str, str | None]],
     return out
 
 
+def damage_reasons(new: damage_check.NewDamage) -> list[str]:
+    kinds = "·".join(damage_check.KIND_KO.get(k, k) for k in new.kinds)
+    return [f"이사 후 사진에서 {josa(kinds, '이/가')} 보여요 (확신도 {new.confidence:.2f})",
+            "이사 전 사진에서는 보이지 않았어요",
+            "AI가 잘못 볼 수도 있어요. 사진을 비교해서 직접 확인해 주세요"]
+
+
 def compare(job: dict, before_rec, after_rec, *, before_fps: float | None,
-            after_fps: float | None, threshold: float = SAME_ITEM) -> dict:
-    """The ``ComparisonResult`` body for ``job`` (``ComparisonJob`` as a dict)."""
+            after_fps: float | None, threshold: float = SAME_ITEM, damage=None) -> dict:
+    """The ``ComparisonResult`` body for ``job`` (``ComparisonJob`` as a dict).
+
+    ``damage``: an optional :class:`ai.service.damage.Checker` for the items found again."""
     before, after = Seen(before_rec, before_fps), Seen(after_rec, after_fps)
     wanted, slots_of = [], {}
     for item in job["items"]:
@@ -159,6 +173,22 @@ def compare(job: dict, before_rec, after_rec, *, before_fps: float | None,
         if k:
             wanted += [(slot, track, k) for slot in slots]
     paired = pair(before, after, wanted, threshold)
+    warnings = [] if before.embeddings and after.embeddings else ["paired_by_kind_only"]
+    new_damage = {}
+    if damage is not None:
+        checks = []
+        for item_id, (k, track, slots) in slots_of.items():
+            if k and track is not None and all(paired[s][0] is not None for s in slots):
+                checks += [(f"{item_id}#{n}", track, paired[s][0]) for n, s in enumerate(slots)]
+        try:
+            damaged = damage(before, after, checks) if checks else {}
+        except Exception:
+            log.exception("damage check failed for %s", job["comparison_id"])
+            warnings.append("damage_not_checked")
+        else:
+            after_track = {key: a for key, _, a in checks}
+            for key, new in damaged.items():
+                new_damage.setdefault(key.rsplit("#", 1)[0], (new, after_track[key]))
     items = []
     for item in job["items"]:
         k, track, slots = slots_of[item["item_id"]]
@@ -180,10 +210,13 @@ def compare(job: dict, before_rec, after_rec, *, before_fps: float | None,
             reason = f"이사 후 영상에서 같은 {josa(name, '을/를')} 찾았어요"
             if sims:
                 reason += f" (닮은 정도 {min(sims):.2f})"
+            new, shown = new_damage.get(item["item_id"], (None, found[0][0]))
+            reasons = [reason] + (damage_reasons(new) if new else [])
             items.append({
-                "item_id": item["item_id"], "result": "ok", "reasons": [reason[:MAX_REASON]],
+                "item_id": item["item_id"], "result": "changed" if new else "ok",
+                "reasons": [r[:MAX_REASON] for r in reasons],
                 "before_snapshots": before_photos[:photos.MAX_PHOTOS],
-                "after_snapshots": after.photos(found[0][0])[:photos.MAX_PHOTOS],
+                "after_snapshots": after.photos(shown)[:photos.MAX_PHOTOS],
             })
             continue
         reasons = []
@@ -211,7 +244,7 @@ def compare(job: dict, before_rec, after_rec, *, before_fps: float | None,
         "progress": 1.0,
         "video": {"video_id": job["after_video_id"]},
         "items": items,
-        "warnings": [] if before.embeddings and after.embeddings else ["paired_by_kind_only"],
+        "warnings": warnings,
         "error": None,
     }
 

@@ -89,3 +89,85 @@ def test_korean_particles():
     assert comparison.josa("책상", "을/를") == "책상을"
     assert comparison.josa("선반", "은/는") == "선반은"
     assert comparison.josa("TV", "을/를") == "TV를"
+
+
+# --- damage check of items found again -------------------------------------------------
+
+
+def _scratch(conf):
+    return [{"kind": "scratch", "confidence": conf, "box": [0, 0, 10, 10]}]
+
+
+def test_new_damage_only_when_not_seen_before():
+    from ai.service import damage
+
+    # Seen after the move only → new.
+    new = damage.judge([[], []], [(5, _scratch(0.6)), (9, [])])
+    assert new == damage.NewDamage(kinds=("scratch",), confidence=0.6, frame_index=5)
+    # The same kind already on a before-move photo → not new.
+    assert damage.judge([_scratch(0.4)], [(5, _scratch(0.9))]) is None
+    # Below the operating point (0.25) → ignored on both sides.
+    assert damage.judge([[]], [(5, _scratch(0.2))]) is None
+    assert damage.judge([_scratch(0.2)], [(5, _scratch(0.5))]).kinds == ("scratch",)
+
+
+def _video(path, frames=40, size=(320, 240)):
+    import cv2
+    import numpy as np
+
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 10, size)
+    for i in range(frames):
+        frame = np.full((size[1], size[0], 3), 40 + i, np.uint8)
+        writer.write(frame)
+    writer.release()
+    return path
+
+
+def test_damaged_item_is_changed_and_others_stay_ok(tmp_path):
+    from ai.service import damage
+
+    size = (320, 240)
+    before = rec({"T1": ("chair", [(10, (10, 10, 150, 200))]),
+                  "T2": ("desk", [(20, (160, 10, 310, 200))])},
+                 {"T1": CHAIR_A, "T2": CHAIR_B}, size=size)
+    after = rec({"G1": ("chair", [(12, (12, 12, 150, 200))]),
+                 "G2": ("desk", [(25, (160, 12, 310, 200))])},
+                {"G1": CHAIR_A, "G2": CHAIR_B}, size=size)
+    calls = []
+
+    def detect(crops):
+        # A fake detector, called once per video in the order of the items: the chair's
+        # photo from the after-move video has a scratch.
+        calls.append([c.shape for c in crops])
+        return [_scratch(0.7) if len(calls) == 2 and i == 0 else [] for i in range(len(crops))]
+
+    checker = damage.Checker(_video(tmp_path / "b.avi"), _video(tmp_path / "a.avi"), detect)
+    body = comparison.compare(job(listed("item-1", "chair", "T1"), listed("item-2", "desk", "T2")),
+                              before, after, before_fps=10, after_fps=10, damage=checker)
+    got = {i["item_id"]: i for i in body["items"]}
+    assert got["item-1"]["result"] == "changed" and got["item-2"]["result"] == "ok"
+    assert "긁힘이 보여요" in got["item-1"]["reasons"][1]
+    assert got["item-1"]["after_snapshots"][0]["frame_index"] == 12
+    assert body["warnings"] == []
+    # Tight crops of the item (plus a 5% margin), not the wider photo crop.
+    assert len(calls) == 2 and calls[1][0][:2] == (208, 152)  # (12..200, 12..150) + 5%
+
+
+def test_failed_damage_check_keeps_items_ok():
+    before = rec({"T1": ("chair", [(10, (0, 0, 300, 600))])}, {"T1": CHAIR_A})
+    after = rec({"G1": ("chair", [(5, (0, 0, 300, 600))])}, {"G1": CHAIR_A})
+
+    def broken(*_):
+        raise RuntimeError("no model")
+
+    body = comparison.compare(job(listed("item-1", "chair", "T1")), before, after,
+                              before_fps=30, after_fps=30, damage=broken)
+    assert body["items"][0]["result"] == "ok"
+    assert body["warnings"] == ["damage_not_checked"]
+
+
+def test_no_damage_check_without_weights(monkeypatch, tmp_path):
+    from ai.service import damage
+
+    monkeypatch.delenv(damage.WEIGHTS_ENV, raising=False)
+    assert damage.from_env(tmp_path / "b.mp4", tmp_path / "a.mp4") is None
