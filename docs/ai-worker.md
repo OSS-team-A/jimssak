@@ -42,6 +42,29 @@ ANALYSIS_WORKER_KEY=비밀키 python -m ai.service.worker --server http://localh
 
 가구가 하나도 없으면 `ai.service.pipeline.NoFurniture`를 던진다.
 
+## 이사 후 비교
+
+분석 작업이 없을 때는 이사 후 비교 작업(`/api/v1/internal/comparisons`)을 가져간다.
+이사 전·후 영상을 같은 인식 단계로 돌린 뒤 `ai.service.comparison`이 확정 목록의 물품마다 결과를 정한다.
+
+| 결과 | 조건 |
+|---|---|
+| `ok` | 이사 후 영상에서 같은 물건을 찾음(재식별 임베딩 코사인 유사도 0.62 이상, 같은 종류끼리 1:1) |
+| `changed` | 찾았지만, 이사 전 사진에는 없던 종류의 손상이 이사 후 사진에서 보임 |
+| `missing` | 같은 물건을 찾지 못함(안 찍혔을 수도 있어 사용자에게 확인) |
+
+손상 판정(`ai.service.damage`)은 `JIMSSAK_DAMAGE_WEIGHTS`에 짐스캐너 목재 손상 모델
+(`ai1-weights-max4` Release의 `B4_wood_damage_det_best.pt`)을 지정했을 때만 켜진다.
+사용자에게 보여 주는 사진과 같은 프레임(물품마다 최대 3장)을 물품 상자에 맞춰 잘라
+`ai/training/ai1/predict_damage.py`를 AI 1 환경(`JIMSSAK_AI1_PYTHON`, `JIMSSAK_AI1_DEVICE`)에서 실행한다.
+설정은 공개 시험과 같다(입력 1024 px, 신뢰도 0.25). 구멍·들뜸·갈라짐·긁힘 중 어떤 종류가 이사 후 사진에 있고
+이사 전 사진 어디에도 없으면 `changed`가 된다.
+
+- 변수를 지정하지 않으면 손상은 보지 않고, 찾은 물품은 `ok`다.
+- 지정한 파일이 없으면 분석기가 시작하지 않는다.
+- 손상 판정 중 오류가 나면 비교는 그대로 끝내고 `warnings`에 `damage_not_checked`를 넣는다.
+- 이 모델은 가까이서 찍은 목재 사진으로 학습·평가했다. 방 영상에서의 정확도는 아직 측정하지 않았다.
+
 ## 결과에 덧붙이는 필드
 
 백엔드는 모르는 필드도 저장한다.

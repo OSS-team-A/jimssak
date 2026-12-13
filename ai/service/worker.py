@@ -4,7 +4,8 @@ Uses the backend's internal API (``backend/app/api/analysis_worker.py``):
 claim → download video → progress → result (v2.0). After-move comparisons
 (``/api/v1/internal/comparisons``) are taken when no analysis is waiting: both videos are
 recognized and each confirmed item is looked for in the after-move video
-(``ai.service.comparison``). Run it next to the backend::
+(``ai.service.comparison``); with ``JIMSSAK_DAMAGE_WEIGHTS`` set, items found again are also
+checked for new damage (``ai.service.damage``). Run it next to the backend::
 
     ANALYSIS_WORKER_KEY=... python -m ai.service.worker --server http://localhost:8000 \
         --recognizer my_package.recognition:recognize
@@ -27,7 +28,7 @@ from pathlib import Path
 
 import httpx
 
-from ai.service import comparison, result_v2
+from ai.service import comparison, damage, result_v2
 from ai.service.pipeline import (
     SERVICE_DEPTH_MODEL,
     NoFurniture,
@@ -171,13 +172,17 @@ def _reuse(cached: dict, job: dict) -> dict:
 class Worker:
     def __init__(self, backend: Backend, recognizer: Recognizer, measure: Callable, *,
                  region: str = "kr", work_dir: Path | None = None,
-                 cache: ResultCache | None = None):
+                 cache: ResultCache | None = None,
+                 damage_check: Callable[[Path, Path], object] | None = damage.from_env):
+        """``damage_check``: (before video, after video) → damage checker for the comparison, or
+        None for no damage check (found items stay ``ok``)."""
         self.backend = backend
         self.recognizer = recognizer
         self.measure = measure
         self.region = region
         self.work_dir = work_dir
         self.cache = cache
+        self.damage_check = damage_check or (lambda _before, _after: None)
 
     def _fail(self, job: dict, code: str) -> dict:
         message, retryable = FAILURES[code]
@@ -246,7 +251,8 @@ class Worker:
             else:
                 body = comparison.compare(job, before_rec, after_rec,
                                           before_fps=result_v2.video_info(before)[0],
-                                          after_fps=result_v2.video_info(after)[0])
+                                          after_fps=result_v2.video_info(after)[0],
+                                          damage=self.damage_check(before, after))
         self.backend.submit_comparison(cid, body)
         log.info("%s: %s, %d items", cid, body["status"], len(body["items"]))
         return body
@@ -296,7 +302,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not args.key:
         parser.error("--key or ANALYSIS_WORKER_KEY is required")
+    weights = os.environ.get(damage.WEIGHTS_ENV)
+    if weights and not Path(weights).is_file():
+        parser.error(f"{damage.WEIGHTS_ENV} points to a missing file: {weights}")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    log.info("after-move damage check: %s", weights or f"off (set {damage.WEIGHTS_ENV})")
     recognizer = (load_recognizer(args.recognizer) if args.recognizer
                   else prepared_job(args.prepared_job))
     with httpx.Client(base_url=args.server, timeout=60) as client:

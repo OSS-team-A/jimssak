@@ -240,6 +240,9 @@ python -m ai.service.worker --server http://localhost:8000 \
 ```
 
 - `JIMSSAK_AI1_DEVICE`는 `cpu` 또는 `cuda:0`입니다(짐스캐너는 `mps`를 받지 않습니다).
+- 이사 후 비교에서 손상까지 보려면 `ai1-weights-max4`의 `B4_wood_damage_det_best.pt`를 받아
+  `JIMSSAK_DAMAGE_WEIGHTS=weights/B4_wood_damage_det_best.pt`를 함께 지정합니다. 지정하지 않으면 사라진 물품만 확인합니다.
+  자세한 기준: [AI 분석기 · 이사 후 비교](docs/ai-worker.md#이사-후-비교)
   깊이 모델은 `--device auto`로 맥 GPU(mps)·CUDA·CPU 중 가능한 것을 씁니다.
 - 짐스캐너 없이 흐름만 확인하려면 `--recognizer` 대신 `--prepared-job <측정 작업 JSON>`을 씁니다.
 - 더 많이 학습한 짐스캐너 가중치(24종, YOLO11m-seg 등)는 [`ai1-weights-max4`](https://github.com/OSS-team-A/jimssak/releases/tag/ai1-weights-max4),
